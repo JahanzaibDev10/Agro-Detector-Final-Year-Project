@@ -1,0 +1,7 @@
+﻿import {chromium} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import fs from 'node:fs/promises';
+const browser=await chromium.launch({channel:'chrome',headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage();const output=[];
+for(const path of ['/','/login','/farmer/dashboard','/farmer/soil-analysis','/farmer/settings','/admin/datasets']){if(path==='/farmer/dashboard'||path==='/admin/datasets'){const admin=path.startsWith('/admin');await page.goto(`http://localhost:5173/${admin?'admin/login':'login'}`);await page.getByLabel('Email or mobile number').fill(admin?'admin@agrodetector.demo':'farmer@agrodetector.demo');await page.getByLabel('Password',{exact:true}).fill(admin?'Admin123!':'Farmer123!');await page.getByRole('button',{name:'Login',exact:true}).click();await page.locator('.workspace-main h1').waitFor();}await page.goto('http://localhost:5173'+path);await page.locator('h1').waitFor();const result=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();output.push({path,violations:result.violations.map(v=>({id:v.id,impact:v.impact,help:v.help,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary,html:n.html.slice(0,180)}))}))});console.log(path,result.violations.map(v=>`${v.id}: ${v.nodes.length}`).join(', ')||'No violations');}
+await fs.writeFile('test-results/accessibility-audit.json',JSON.stringify(output,null,2));await browser.close();
+

@@ -1,0 +1,8 @@
+﻿import {chromium} from '@playwright/test';
+import fs from 'node:fs/promises';
+const browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage();
+for(const [name,width] of [['hero-field',1800],['soil-demo',900],['cotton-demo',900],['leaf-demo',900],['rice-demo',900],['sugarcane-demo',900]]){const png=await fs.readFile(`assets/artwork/${name}.png`);const result=await page.evaluate(async({data,width})=>{const blob=await(await fetch(data)).blob();const image=await createImageBitmap(blob);const scale=Math.min(1,width/image.width);const canvas=document.createElement('canvas');canvas.width=image.width*scale;canvas.height=image.height*scale;canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.82).split(',')[1];},{data:`data:image/png;base64,${png.toString('base64')}`,width});await fs.writeFile(`public/images/${name}.jpg`,Buffer.from(result,'base64'));console.log(name,(Buffer.from(result,'base64').length/1024).toFixed(0)+' KB');}
+await page.goto('http://localhost:5173');
+for(const size of [192,512]){const svg=await fs.readFile('public/icon.svg','utf8');const icon=await page.evaluate(async({svg,size})=>{const image=new Image();image.src='data:image/svg+xml;base64,'+btoa(svg.replace('viewBox=',`width="${size}" height="${size}" viewBox=`));await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;});const canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;canvas.getContext('2d').drawImage(image,0,0,size,size);return canvas.toDataURL('image/png').split(',')[1];},{svg,size});await fs.writeFile(`public/icon-${size}.png`,Buffer.from(icon,'base64'));}
+await browser.close();
+
