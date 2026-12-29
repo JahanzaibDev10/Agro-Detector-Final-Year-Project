@@ -36,7 +36,8 @@ These UI operations currently use local mocks. Agree on these extensions before 
 - GET `/admin/models[/{id}]`; POST `/admin/models/{id}/retire`; GET `/admin/models/{id}/evaluation`; GET `/admin/models/compare`.
 - GET `/admin/knowledge-base`; PATCH `/admin/knowledge-base/{id}/status`.
 - GET `/admin/feedback`; PATCH `/admin/feedback/{id}`; GET `/admin/analytics`; GET/PUT `/admin/settings`.
-- POST `/contact` for actual contact delivery.
+
+The public contact form sends through EmailJS independently of the REST API mode. See [contact email setup](../README.md#contact-email-setup) for the template fields and recipient.
 
 ## Migration
 

@@ -62,24 +62,9 @@ test("dataset bulk review and ZIP, simulated model promotion/retirement, knowled
   await page.getByRole("textbox", { name: "Search audit logs" }).fill("model");
   await expect(page.locator("tbody tr")).toHaveCount(2);
 });
-test("validated contact, new farmer registration and onboarding save", async ({
+test("new farmer registration and onboarding save", async ({
   page,
 }) => {
-  await page.goto("/contact");
-  await page.getByLabel("Full name", { exact: true }).fill("Demo Visitor");
-  await page
-    .getByLabel("Email address", { exact: true })
-    .fill("visitor@example.test");
-  await page
-    .getByLabel("Subject", { exact: true })
-    .fill("Research demonstration");
-  await page
-    .getByLabel("Message", { exact: true })
-    .fill(
-      "I would like to learn about the local agricultural dataset initiative.",
-    );
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(page.getByText("Your message is saved.")).toBeVisible();
   await page.goto("/register");
   await page.getByLabel("Full name", { exact: true }).fill("Demo New Farmer");
   await page.getByLabel("Mobile number", { exact: true }).fill("03007654321");

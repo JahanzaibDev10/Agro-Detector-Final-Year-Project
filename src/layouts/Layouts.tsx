@@ -97,6 +97,26 @@ export function PortalLayout({ admin = false }: { admin?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
+    const narrow = window.matchMedia("(max-width: 700px)");
+    const reset = () => {
+      setCollapsed(false);
+      setMobile(false);
+    };
+    narrow.addEventListener("change", reset);
+    return () => narrow.removeEventListener("change", reset);
+  }, []);
+  useEffect(() => {
+    if (!mobile && !profile) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobile(false);
+        setProfile(false);
+      }
+    };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [mobile, profile]);
+  useEffect(() => {
     setMobile(false);
     setProfile(false);
     window.scrollTo(0, 0);
@@ -113,15 +133,29 @@ export function PortalLayout({ admin = false }: { admin?: boolean }) {
           onClick={() => setMobile(false)}
         />
       )}
-      <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
+      <aside
+        id="portal-menu"
+        className={`sidebar ${mobile ? "mobile-open" : ""}`}
+        onClick={(event) => {
+          if ((event.target as Element).closest("a")) setMobile(false);
+        }}
+      >
         <div className="sidebar-brand">
           <Logo compact={collapsed} />
           <button
             className="icon-btn desktop-only"
-            aria-label="Collapse navigation"
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-expanded={!collapsed}
             onClick={() => setCollapsed(!collapsed)}
           >
             <ChevronsLeft size={17} />
+          </button>
+          <button
+            className="icon-btn mobile-only"
+            aria-label="Close navigation"
+            onClick={() => setMobile(false)}
+          >
+            <X size={20} />
           </button>
         </div>
         <div className="workspace-label">
@@ -156,15 +190,19 @@ export function PortalLayout({ admin = false }: { admin?: boolean }) {
               </Link>
             </div>
           )}
-          <NavLink to={`${prefix}/settings`}>
+          <NavLink to={`${prefix}/settings`} aria-label={t("Settings")}>
             <Settings size={18} />
             <span>{t("Settings")}</span>
           </NavLink>
-          <NavLink to={admin ? "/admin/profile" : "/farmer/help"}>
+          <NavLink
+            to={admin ? "/admin/profile" : "/farmer/help"}
+            aria-label={t(admin ? "Profile" : "Help & Support")}
+          >
             <HelpCircle size={18} />
             <span>{t(admin ? "Profile" : "Help & Support")}</span>
           </NavLink>
           <button
+            aria-label={t("Logout")}
             onClick={async () => {
               await logout();
               navigate("/");
@@ -185,7 +223,12 @@ export function PortalLayout({ admin = false }: { admin?: boolean }) {
             <button
               className="icon-btn mobile-only"
               aria-label="Open navigation"
-              onClick={() => setMobile(true)}
+              aria-expanded={mobile}
+              aria-controls="portal-menu"
+              onClick={() => {
+                setProfile(false);
+                setMobile(true);
+              }}
             >
               <Menu size={21} />
             </button>
@@ -211,6 +254,7 @@ export function PortalLayout({ admin = false }: { admin?: boolean }) {
             <div className="profile-wrap">
               <button
                 className="profile-button"
+                aria-expanded={profile}
                 onClick={() => setProfile(!profile)}
               >
                 <span className="avatar">
@@ -262,7 +306,14 @@ export function PortalLayout({ admin = false }: { admin?: boolean }) {
             <span>{t(label)}</span>
           </NavLink>
         ))}
-        <button onClick={() => setMobile(true)}>
+        <button
+          aria-expanded={mobile}
+          aria-controls="portal-menu"
+          onClick={() => {
+            setProfile(false);
+            setMobile(true);
+          }}
+        >
           <Menu size={20} />
           <span>Menu</span>
         </button>
@@ -280,9 +331,20 @@ export function PublicLayout() {
   }, [location.pathname]);
   return (
     <div className="public">
-      <header className="public-header">
+      <header
+        className="public-header"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setOpen(false);
+        }}
+      >
         <Logo />
-        <nav className={open ? "open" : ""}>
+        <nav
+          id="public-menu"
+          className={open ? "open" : ""}
+          onClick={(event) => {
+            if ((event.target as Element).closest("a")) setOpen(false);
+          }}
+        >
           {[
             ["Home", "/"],
             ["Features", "/features"],
@@ -294,6 +356,12 @@ export function PublicLayout() {
               {t(label)}
             </NavLink>
           ))}
+          <Link className="mobile-only" to="/register">
+            {t("Get Started")}
+          </Link>
+          <div className="mobile-only">
+            <Theme />
+          </div>
         </nav>
         <div className="public-actions">
           <Theme />
@@ -307,7 +375,9 @@ export function PublicLayout() {
           </Go>
           <button
             className="icon-btn mobile-only"
-            aria-label="Open navigation"
+            aria-label={open ? "Close navigation" : "Open navigation"}
+            aria-controls="public-menu"
+            aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
             {open ? <X /> : <Menu />}

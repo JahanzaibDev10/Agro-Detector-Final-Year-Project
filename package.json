@@ -12,6 +12,7 @@
     "format": "prettier --write src e2e docs *.md *.ts *.json *.js"
   },
   "dependencies": {
+    "@emailjs/browser": "^5.0.3",
     "@hookform/resolvers": "^7.0.37",
     "@radix-ui/react-dialog": "^1.1.6",
     "@tanstack/react-query": "^5.66.0",

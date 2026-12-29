@@ -22,9 +22,8 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { photos } from "../../data/seed";
-import { Button, Go, Card, Field, PageTitle, Badge } from "../../components/ui";
-import { useApp } from "../../contexts/AppContext";
-import { write, read, uid, delay } from "../../services/storage";
+import { Go, Card, PageTitle, Badge } from "../../components/ui";
+import ContactForm from "./ContactForm";
 export const features = [
   {
     icon: ScanLine,
@@ -356,9 +355,6 @@ export function Landing() {
 export function PublicPage() {
   const { pathname } = useLocation();
   const key = pathname.slice(1);
-  const { toast } = useApp();
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
   const titles: Record<string, [string, string]> = {
     features: [
       "Thoughtful tools. Healthier possibilities.",
@@ -501,54 +497,7 @@ export function PublicPage() {
         <div className="contact-grid">
           <Card>
             <h2>Send us a message</h2>
-            {sent ? (
-              <div className="empty">
-                <Check size={40} />
-                <h3>Your message is saved.</h3>
-                <p>
-                  Your mock submission was saved in this browser. No email was
-                  sent.
-                </p>
-                <Button onClick={() => setSent(false)}>
-                  Write another message
-                </Button>
-              </div>
-            ) : (
-              <form
-                className="form-stack"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setBusy(true);
-                  const data = Object.fromEntries(
-                    new FormData(e.currentTarget),
-                  );
-                  await delay();
-                  write("contacts", [
-                    ...read("contacts", []),
-                    { ...data, id: uid(), date: new Date().toISOString() },
-                  ]);
-                  setBusy(false);
-                  setSent(true);
-                  toast("Message saved in this demonstration.");
-                }}
-              >
-                <Field label="Full name" name="name" required minLength={2} />
-                <Field
-                  label="Email address"
-                  type="email"
-                  name="email"
-                  required
-                />
-                <Field label="Subject" name="subject" required />
-                <Field label="Message">
-                  <textarea name="message" required minLength={10} rows={5} />
-                </Field>
-                <Button disabled={busy}>
-                  {busy ? "Saving…" : "Send message"}
-                  <ArrowUpRight size={17} />
-                </Button>
-              </form>
-            )}
+            <ContactForm />
           </Card>
           <div className="contact-info">
             <Mail size={30} />
@@ -558,7 +507,7 @@ export function PublicPage() {
               through conversation.
             </h2>
             <p>
-              Reach our project team through this demonstration contact form.
+              Send your contact details and message to our project team.
             </p>
             <p>
               <MapPin size={18} /> University of Central Punjab

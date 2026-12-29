@@ -1995,6 +1995,7 @@ tbody tr:last-child td {
 }
 .hero-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 11px;
 }
 .hero-buttons .btn {
@@ -2009,7 +2010,7 @@ tbody tr:last-child td {
   border-color: #e5edc9;
 }
 .hero-buttons .btn-outline {
-  background: #f1f5d809;
+  background: #142d207a;
   color: #eef2df;
   border-color: #eff3d85c;
 }
@@ -2574,8 +2575,13 @@ tbody tr:last-child td {
 }
 .contact-grid {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 80px;
+}
+.contact-grid .badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 .contact-grid h2 {
   font-size: 26px;
@@ -4519,7 +4525,7 @@ tbody tr:last-child td {
     font-size: 58px;
   }
   .hero-insight {
-    right: 5%;
+    inset-inline-end: 5%;
     width: 210px;
     top: 33%;
   }
@@ -4929,9 +4935,22 @@ tbody tr:last-child td {
     height: 180px;
   }
   .chat-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
   }
   .chat-history {
+    max-height: 155px;
+    padding: 10px;
+    overscroll-behavior: contain;
+  }
+  .chat-history > button {
+    flex-shrink: 0;
+  }
+  .chat-history > small {
+    margin: 5px;
+  }
+  .chat-history .chat-side-note {
     display: none;
   }
   .admin-banner {
@@ -4981,7 +5000,7 @@ tbody tr:last-child td {
   .hero-insight {
     width: 180px;
     padding: 18px;
-    right: 4%;
+    inset-inline-end: 4%;
   }
   .hero-insight h3 {
     font-size: 24px;
@@ -5078,7 +5097,6 @@ tbody tr:last-child td {
   }
   .footer-main > div:last-child {
     grid-column: 1/-1;
-    display: none;
   }
   .footer-bottom {
     font-size: 7px;
@@ -5835,8 +5853,8 @@ tbody tr:last-child td {
     min-height: 35px;
   }
   .chat-layout {
-    height: calc(100dvh - 310px);
-    min-height: 550px;
+    height: calc(100dvh - 160px);
+    min-height: 660px;
   }
   .chat-main > header {
     padding: 14px;
@@ -6088,7 +6106,8 @@ tbody tr:last-child td {
     margin-bottom: 22px;
   }
   .hero-content h1 {
-    font-size: 43px;
+    font-size: clamp(34px, 11vw, 43px);
+    overflow-wrap: anywhere;
     letter-spacing: -2px;
     line-height: 1.13;
     max-width: 400px;
@@ -6103,7 +6122,7 @@ tbody tr:last-child td {
     gap: 8px;
   }
   .hero-buttons .btn {
-    font-size: 8px;
+    font-size: 10px;
     padding: 12px 13px;
     min-height: 42px;
     gap: 8px;
@@ -6113,7 +6132,7 @@ tbody tr:last-child td {
     height: 14px;
   }
   .hero-note {
-    font-size: 5px;
+    font-size: 9px;
     gap: 5px;
     max-width: 300px;
     margin-top: 18px;
@@ -6122,11 +6141,12 @@ tbody tr:last-child td {
     width: 12px;
   }
   .hero-insight {
+    position: relative;
+    inset: auto;
+    margin-block: 28px 76px;
+    margin-inline: auto 28px;
     width: 150px;
     padding: 15px;
-    top: auto;
-    bottom: 66px;
-    right: 28px;
     border-radius: 10px;
     transform: rotate(4deg);
   }
@@ -6468,8 +6488,15 @@ tbody tr:last-child td {
     font-size: 18px;
   }
   .contact-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
+  }
+  .contact-grid .field :is(input, textarea) {
+    font-size: 16px;
+  }
+  .contact-grid .btn {
+    min-height: 46px;
+    white-space: normal;
   }
   .contact-grid h2 {
     font-size: 24px;
@@ -6705,5 +6732,114 @@ tbody tr:last-child td {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+.contact-error {
+  color: #b33228;
+}
+.dark .contact-error {
+  color: #ffa69d;
+}
+.card,
+.chart,
+.field,
+.table-scroll,
+.form-stack,
+.portal-content {
+  min-width: 0;
+}
+.card,
+.modal,
+.public-footer,
+.page-title,
+.profile-text {
+  overflow-wrap: anywhere;
+}
+.modal > h2 {
+  padding-inline-end: 36px;
+}
+.modal-actions,
+.chart-summary {
+  flex-wrap: wrap;
+}
+.stats-grid .badge,
+.section-title .badge {
+  white-space: normal;
+  max-width: 100%;
+}
+.stats-grid > .card {
+  min-width: 0;
+}
+.table-scroll {
+  max-width: 100%;
+  overscroll-behavior-inline: contain;
+}
+.field :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 1000px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .public-header nav.open {
+    max-height: calc(100dvh - 95px);
+    overflow-y: auto;
+  }
+}
+@media (min-width: 701px) and (max-width: 850px) {
+  .three-grid,
+  .admin-portal .two-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .modal {
+    padding: 20px;
+    max-height: 88dvh;
+  }
+  .modal-actions .btn {
+    flex: 1 1 auto;
+  }
+  .sidebar:not(.mobile-open) {
+    visibility: hidden;
+  }
+  .bottom-nav > :is(a, button) {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.3;
+  }
+  .portal-content {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+  .sidebar {
+    overscroll-behavior: contain;
+  }
+  .breadcrumbs {
+    min-width: 0;
+  }
+  .breadcrumbs strong {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 374px) {
+  .stats-grid > .card {
+    padding: 12px;
+  }
+  .public-header {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  .public-header .logo {
+    font-size: 16px;
+  }
+  .topbar {
+    padding-inline: 8px;
+  }
+  .breadcrumbs strong {
+    display: none;
   }
 }

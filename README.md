@@ -41,7 +41,7 @@ Remembered identity stores a demo user ID only. Without “Remember me,” it us
 
 ## Experience
 
-- Public agricultural website: features, team/university, local dataset initiative, FAQs, policies and validated mock contact submissions.
+- The public website includes features, project information, FAQs, policies and an EmailJS contact form.
 - Farmer workspace: farm profile, compressed camera/gallery/drop uploads, simulated soil/leaf results, crop/fertilizer advice, weather, alerts, irrigation, bilingual mock assistant, history, PDF reports, feedback and preferences.
 - Research administration: farmer status, dataset review/labels/provenance/versions/ZIP export, illustrative model evaluation/promotion, knowledge publishing, feedback review, analytics, audit and health/configuration.
 - Cream/forest-green branding, reusable cards/dialogs, responsive sidebar/mobile navigation, dark theme, English/Urdu direction, accessible forms, loading/error/empty states and offline indicators.
@@ -80,6 +80,33 @@ public/           Brand assets, manifest, offline worker
 | Farmer | `/farmer/dashboard`, `/farmer/onboarding`, `/farmer/profile`, `/farmer/soil-analysis`, `/farmer/soil-analysis/result/:id`, `/farmer/disease-detection`, `/farmer/disease-detection/result/:id`, `/farmer/crop-recommendation`, `/farmer/fertilizer-advice`, `/farmer/weather`, `/farmer/alerts`, `/farmer/irrigation`, `/farmer/chatbot`, `/farmer/history`, `/farmer/history/:id`, `/farmer/reports`, `/farmer/feedback`, `/farmer/settings`, `/farmer/notifications`, `/farmer/help`                |
 | Admin  | `/admin/dashboard`, `/admin/users`, `/admin/users/:id`, `/admin/datasets`, `/admin/datasets/soil`, `/admin/datasets/leaf`, `/admin/datasets/upload`, `/admin/datasets/:id`, `/admin/models`, `/admin/models/soil`, `/admin/models/disease`, `/admin/models/:id`, `/admin/knowledge-base`, `/admin/knowledge-base/create`, `/admin/knowledge-base/:id/edit`, `/admin/feedback`, `/admin/reports`, `/admin/analytics`, `/admin/audit-logs`, `/admin/system-health`, `/admin/settings`, `/admin/profile` |
 
+## Contact email setup
+
+Connect a sending service in EmailJS. Create an email template with these settings.
+
+| Template field | Value |
+| --- | --- |
+| To Email | `jahanzaibc03@gmail.com` (fixed recipient) |
+| From Email | Default address of the connected service |
+| From Name | `{{from_name}}` |
+| Reply-To | `{{reply_to}}` |
+| Subject | `Agro-Detector — {{subject}}` |
+
+Paste [the HTML template](./docs/emailjs-contact.html) into the EmailJS code editor or use this plain text body.
+
+```text
+{{from_name}} <{{from_email}}>
+Phone {{phone}}
+Submitted {{submitted_at}} (UTC)
+Subject {{subject}}
+
+{{message}}
+```
+
+Set `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID` and `VITE_EMAILJS_PUBLIC_KEY` in `.env.local` and your deployment build environment. Restart Vite or rebuild after changes. Vite exposes these values to browsers. Keep passwords and private keys out of the frontend.
+
+**Submit Application** sends directly through EmailJS even in mock API mode. All three EmailJS settings are required. If delivery fails, the form retains the visitor's entries and displays an error. A hidden checkbox and a 15-second EmailJS browser throttle discourage spam. Restrict allowed origins in your EmailJS account. After setup, submit a test message and confirm the recipient and reply address in the inbox.
+
 ## API configuration
 
 Copy [.env.example](./.env.example) to `.env.local`:
@@ -107,7 +134,7 @@ Browser storage is finite and suited to small demonstrations. Real datasets need
 - Seed photos are **demonstration placeholders**, not genuine Bahawalpur collection. Real provenance and consent require review.
 - Photos do not measure soil pH/NPK/chemistry. Use laboratory tests. Disease results are not confirmed diagnoses; no unsupported pesticide dosage is supplied.
 - Crop scores and watering windows are illustrative. Actual decisions require field inspection, live forecasts and expert advice.
-- Contact/recovery/notification delivery is mocked; no email/SMS/push is sent.
+- Recovery and notification delivery remain simulated. Contact messages use the configured EmailJS service.
 - Urdu/accessibility coverage is tracked in [requirements](./REQUIREMENTS.md). Names, identifiers and user content keep their source language. Urdu reports embed the locally bundled Noto Naskh Arabic font with right-to-left layout; specialist linguistic and typography review remains recommended.
 
 See [US-01–US-21 traceability](./docs/TRACEABILITY.md) and [executed verification](./docs/VERIFICATION.md). Implemented and verified are tracked separately.
