@@ -1,12 +1,15 @@
+import json
+from datetime import timedelta
+
 from bson import BSON
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from . import schemas as s
 from .database import change, database, insert, log_action, now, oid, public
 from .images import image_fields
-from .mail import notify_contact
-from .security import COOKIE, admin, identity, limit, revoke
+from .mail import confirmation, notify_contact
+from .security import COOKIE, admin, digest, identity, limit, revoke
 
 router = APIRouter(tags=["Records"])
 db_dep = Depends(database)
@@ -113,26 +116,90 @@ def contact(data: s.Contact, request: Request, db=db_dep):
         except HTTPException as e:
             if e.status_code != 401:
                 raise
-    row = insert(
-        db,
-        "contact_messages",
-        dict(
-            **data.model_dump(),
-            owner=owner,
-            status="New",
-            delivery="pending",
-        ),
+    cfg = request.app.state.settings
+    stamp = now()
+    bucket = int(stamp.timestamp()) // 300
+    content = json.dumps(data.model_dump(), sort_keys=True)
+    key = digest(f"{bucket}:{content}")
+    previous = db.contact_messages.find_one(
+        {
+            "submission_key": {"$in": [key, digest(f"{bucket - 1}:{content}")]},
+            "created_at": {"$gt": stamp - timedelta(minutes=5)},
+        }
     )
-    status = notify_contact(request.app.state.settings, row)
+    if previous:
+        return receipt(previous)
     try:
-        change(db, "contact_messages", {"_id": row["_id"]}, {"delivery": status})
+        row = insert(
+            db,
+            "contact_messages",
+            dict(
+                **data.model_dump(),
+                owner=owner,
+                status="New",
+                delivery="pending",
+                submission_key=key,
+                confirmation="skipped",
+            ),
+        )
+    except DuplicateKeyError:
+        row = db.contact_messages.find_one({"submission_key": key})
+        if not row:
+            raise
+        return receipt(row)
+    status = notify_contact(cfg, row)
+    try:
+        row = change(db, "contact_messages", {"_id": row["_id"]}, {"delivery": status})
+        if cfg.mail_ready and data.email != cfg.contact_receiver_email.lower():
+            # One generic acknowledgement per address per UTC hour, across workers.
+            confirm_key = digest(f"{int(stamp.timestamp()) // 3600}:{data.email}")
+            try:
+                change(
+                    db,
+                    "contact_messages",
+                    {"_id": row["_id"]},
+                    {"confirmation_key": confirm_key, "confirmation": "pending"},
+                )
+            except DuplicateKeyError:
+                return receipt(row)
+            change(
+                db,
+                "contact_messages",
+                {"_id": row["_id"]},
+                {"confirmation": confirmation(cfg, row)},
+            )
     except PyMongoError:
-        status = "pending"
+        # The message is already stored. A pending outcome requires manual reconciliation.
+        pass
+    return receipt(row)
+
+
+def receipt(row):
     return {
         "id": str(row["_id"]),
         "submitted_at": row["created_at"],
-        "delivery": status,
+        "delivery": row["delivery"],
     }
+
+
+@router.post("/admin/contact-messages/{id}/retry")
+def retry_contact(id: str, request: Request, user=staff, db=db_dep):
+    limit(request, "contact-retry", 5, 300)
+    cfg = request.app.state.settings
+    if not cfg.mail_ready:
+        raise HTTPException(503, "Configure SMTP before retrying.")
+    row = db.contact_messages.find_one_and_update(
+        {"_id": oid(id), "delivery": {"$in": ["failed", "unconfigured"]}},
+        {"$set": {"delivery": "pending", "updated_at": now()}},
+    )
+    if not row:
+        raise HTTPException(
+            409, "Only failed or unconfigured notifications can be retried."
+        )
+    result = notify_contact(cfg, row)
+    row = change(db, "contact_messages", {"_id": row["_id"]}, {"delivery": result})
+    log_action(db, user, "Contact notification " + result, id)
+    return public(row)
 
 
 @router.get("/detections/{id}")
@@ -283,14 +350,31 @@ def archive(id: str, request: Request, user=auth, db=db_dep):
 
 
 @router.patch("/admin/users/{id}")
-def edit_access(id: str, data: s.AdminUpdate, user=staff, db=db_dep):
+def edit_access(id: str, data: s.AdminUpdate, request: Request, user=staff, db=db_dep):
     if oid(id) == user["_id"]:
         raise HTTPException(409, "Cannot change your own privileges.")
     fields = data.model_dump(exclude_none=True)
     if not fields:
         raise HTTPException(422, "No changes")
+    target = db.users.find_one({"_id": oid(id), **active})
+    if not target:
+        raise HTTPException(404, "Account unavailable.")
+    primary = request.app.state.settings.admin_email
+    if target["email"] == primary:
+        raise HTTPException(409, "The primary administrator is protected.")
+    if target["role"] == "admin" and user["email"] != primary:
+        raise HTTPException(
+            403, "Only the primary administrator can manage other administrators."
+        )
+    if "role" in fields:
+        if not user.get("verified"):
+            raise HTTPException(403, "Verify your email before changing roles.")
+        if fields["role"] == "admin" and not target.get("verified"):
+            raise HTTPException(
+                409, "The user must verify their email before promotion."
+            )
     row = db.users.find_one_and_update(
-        {"_id": oid(id), **active},
+        {"_id": oid(id), "auth_version": target["auth_version"], **active},
         {"$set": {**fields, "updated_at": now()}, "$inc": {"auth_version": 1}},
         return_document=True,
     )
@@ -426,6 +510,9 @@ def dashboard(user=staff, db=db_dep):
         )
     }
     totals["active"] = db.users.count_documents({"status": "Active", **active})
+    totals["verified"] = db.users.count_documents({"verified": True, **active})
+    totals["unverified"] = totals["users"] - totals["verified"]
+    totals["unread"] = db.contact_messages.count_documents({"status": "New", **active})
     totals["farmers"] = db.users.count_documents({"role": "farmer", **active})
     totals["byDisease"] = list(
         db.detections.aggregate(

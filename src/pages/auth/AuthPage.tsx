@@ -1,6 +1,6 @@
 import { MOCK_MODE, request } from "../../services/api";
 import { json } from "../../services/workspace";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useForm, type Resolver } from "react-hook-form";
@@ -29,6 +29,7 @@ import { authService } from "../../services/data";
 import { delay, write, read } from "../../services/storage";
 export const passwordSchema = z
   .string()
+  .max(128)
   .regex(
     /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/,
     "Use at least 8 characters, an uppercase letter, a lowercase letter, a number and a symbol.",
@@ -84,6 +85,22 @@ export default function AuthPage() {
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [redirect, setRedirect] = useState("/login");
+  const [token] = useState(() =>
+    new URLSearchParams(location.hash.slice(1)).get("token"),
+  );
+  useEffect(() => {
+    if (MOCK_MODE || !(verify || reset)) return;
+    if (location.hash)
+      window.history.replaceState(window.history.state, "", pathname);
+    if (done) {
+      const timer = window.setTimeout(
+        () => window.location.replace(redirect),
+        2400,
+      );
+      return () => window.clearTimeout(timer);
+    }
+  }, [done, pathname, redirect, reset, verify]);
   const schema = register
     ? registrationSchema
     : reset
@@ -135,14 +152,15 @@ export default function AuthPage() {
         toast(
           MOCK_MODE
             ? "Demo account created. Password is held in memory until refresh only."
-            : "Account created.",
+            : "verification_queued" in user && user.verification_queued
+              ? "Account created. Check your inbox for the verification link."
+              : "Account created. Verification email is unavailable. Try again in Settings.",
         );
         navigate("/farmer/onboarding");
       } else if (!MOCK_MODE && (forgot || reset || verify)) {
-        const token = new URLSearchParams(location.hash.slice(1)).get("token");
         if (!forgot && !token)
           throw new Error("Open the link sent to your email.");
-        await request(
+        const result = await request<{ login?: string }>(
           forgot
             ? "/auth/forgot-password"
             : reset
@@ -157,7 +175,10 @@ export default function AuthPage() {
                 : { token },
           ),
         );
-        window.history.replaceState(null, "", pathname);
+        setRedirect(
+          result.login === "/admin/login" ? "/admin/login" : "/login",
+        );
+        if (reset) window.dispatchEvent(new Event("agro:expired"));
         setDone(true);
       } else if (forgot) {
         await delay();
@@ -291,7 +312,7 @@ export default function AuthPage() {
                 {forgot
                   ? MOCK_MODE
                     ? "No email was sent. Continue using the local demonstration link."
-                    : "If the address is registered, a link will arrive shortly."
+                    : "If this address is registered, check your inbox and spam folder for a reset link. It expires in 15 minutes."
                   : reset
                     ? MOCK_MODE
                       ? "Your password works until refresh in this demonstration. After refresh, use Farmer123! (farmer) or Admin123! (admin)."
@@ -300,7 +321,7 @@ export default function AuthPage() {
               </p>
               <Link
                 className="btn btn-primary"
-                to={forgot && MOCK_MODE ? "/reset-password" : "/login"}
+                to={forgot && MOCK_MODE ? "/reset-password" : redirect}
               >
                 {forgot && MOCK_MODE
                   ? "Open demo reset link"
@@ -424,6 +445,13 @@ export default function AuthPage() {
                 </div>
               )}
               {error && <Notice tone="error">{error}</Notice>}
+              {!MOCK_MODE && (reset || verify) && (error || !token) && (
+                <Link to={reset ? "/forgot-password" : "/login"}>
+                  {reset
+                    ? "Request a new password reset link"
+                    : "Sign in and request a new link in Settings"}
+                </Link>
+              )}
               <Button disabled={isSubmitting} type="submit">
                 {isSubmitting
                   ? "Please wait…"

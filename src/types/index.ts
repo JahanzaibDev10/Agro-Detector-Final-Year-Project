@@ -6,6 +6,8 @@ export interface User {
   mobile: string;
   district: string;
   role: Role;
+  verified?: boolean;
+  verification_queued?: boolean;
   status: "Active" | "Suspended";
   created: string;
 }
@@ -77,6 +79,7 @@ export interface Feedback {
   date: string;
 }
 export interface Audit {
+  actor_role?: Role;
   id: string;
   admin: string;
   action: string;

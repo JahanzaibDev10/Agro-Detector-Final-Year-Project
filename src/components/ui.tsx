@@ -208,17 +208,19 @@ export function Select({
   value,
   onChange,
   required = false,
+  disabled = false,
 }: {
   label: string;
   options: string[];
   value: string;
   onChange: (s: string) => void;
   required?: boolean;
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <Field label={label} required={required}>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <select disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((o) => (
           <option key={o} value={o}>
             {t(o)}

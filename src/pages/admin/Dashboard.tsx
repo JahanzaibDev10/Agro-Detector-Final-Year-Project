@@ -36,6 +36,9 @@ export default function AdminDashboard() {
       );
   }, []);
   const farmers = db.users().filter((u) => u.role === "farmer");
+  const actions = db
+    .audit()
+    .filter((a) => MOCK_MODE || a.actor_role === "admin");
   const data = db.dataset();
   const models = db.models();
   return (
@@ -75,7 +78,38 @@ export default function AdminDashboard() {
           </span>
         </div>
       </div>
-      {MOCK_MODE ? <NoticeLine /> : <Totals />}
+      {MOCK_MODE ? (
+        <NoticeLine />
+      ) : (
+        <>
+          <Totals />
+          <Card>
+            <SectionTitle title="Recent detections" to="/admin/detections" />
+            {!db.history().length && (
+              <p>No detections yet. Saved uploads will appear here.</p>
+            )}
+            {db
+              .history()
+              .slice(0, 4)
+              .map((r) => (
+                <div key={r.id} className="activity-row">
+                  <ScanLine size={18} />
+                  <div>
+                    <strong>
+                      {r.type} · {r.prediction || "Awaiting inference"}
+                      {r.confidence != null ? " · " + r.confidence + "%" : ""}
+                    </strong>
+                    <p>
+                      {db.users().find((u) => u.id === r.owner)?.name ||
+                        r.owner}{" "}
+                      · {new Date(r.date).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              ))}
+          </Card>
+        </>
+      )}
       <div className="stats-grid">
         <Stat
           label="Registered farmers"
@@ -207,21 +241,18 @@ export default function AdminDashboard() {
             title="Recent administrative activity"
             to="/admin/audit-logs"
           />
-          {db
-            .audit()
-            .slice(0, 4)
-            .map((a) => (
-              <div className="activity-row" key={a.id}>
-                <Activity size={17} />
-                <div>
-                  <strong>{a.action}</strong>
-                  <p>
-                    {a.target} · {new Date(a.date).toLocaleString()}
-                  </p>
-                </div>
+          {actions.slice(0, 4).map((a) => (
+            <div className="activity-row" key={a.id}>
+              <Activity size={17} />
+              <div>
+                <strong>{a.action}</strong>
+                <p>
+                  {a.admin} · {a.target} · {new Date(a.date).toLocaleString()}
+                </p>
               </div>
-            ))}
-          {!db.audit().length && (
+            </div>
+          ))}
+          {!actions.length && (
             <p>
               No administrative actions yet. Changes are recorded automatically.
             </p>

@@ -1,5 +1,8 @@
 import { chromium, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { createInterface } from "node:readline";
+const pipe = createInterface({ input: process.stdin });
+const inbox = pipe[Symbol.asyncIterator]();
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({ baseURL: process.env.WEB });
@@ -15,7 +18,42 @@ try {
     page.getByLabel(label, { exact: true }).fill(value);
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).click();
-  const password = "T!7a" + randomUUID();
+  async function checkWidths() {
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    for (const width of [320, 375, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      // Allow the responsive charts to process their ResizeObserver updates.
+      await expect
+        .poll(
+          () =>
+            page.evaluate(async () => {
+              await new Promise(requestAnimationFrame);
+              return document.documentElement.scrollWidth;
+            }),
+          { timeout: 2000 },
+        )
+        .toBeLessThanOrEqual(width);
+    }
+  }
+  async function openLink(kind) {
+    let timer;
+    try {
+      const { value } = await Promise.race([
+        inbox.next(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("No message")), 15000);
+        }),
+      ]);
+      if (!value?.startsWith(process.env.WEB + "/" + kind + "#token="))
+        throw new Error();
+      await page.goto(value);
+    } catch {
+      throw new Error("Test email link unavailable");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  let password = "T!7a" + randomUUID();
   await page.goto("/register");
   await fill("Full name", "Browser Farmer");
   await fill("Mobile number", "03001234567");
@@ -32,6 +70,14 @@ try {
   await expect(page.locator(".farm-hero")).toContainText("6");
   await page.reload();
   await expect(page.locator(".farm-hero")).toContainText("6");
+  await openLink("verify-account");
+  await button("Verify account");
+  await expect(
+    page.getByText("Email verified.", { exact: true }),
+  ).toBeVisible();
+  await page.waitForURL("**/login");
+  await page.goto("/farmer/settings");
+  await expect(page.getByText("Email verified", { exact: true })).toBeVisible();
   await page.goto("/farmer/soil-analysis");
   await page
     .getByLabel("Upload image", { exact: true })
@@ -103,6 +149,19 @@ try {
     .toBe(false);
   await page.goto("/farmer/dashboard");
   await page.waitForURL("**/login");
+  await page.goto("/forgot-password");
+  await fill("Email address", "browser@example.com");
+  await button("Send reset link");
+  await expect(
+    page.getByText("Check your email.", { exact: true }),
+  ).toBeVisible();
+  await openLink("reset-password");
+  password = "N!9z" + randomUUID();
+  await fill("Password", password);
+  await fill("Confirm password", password);
+  await button("Reset password");
+  await expect(page.getByText("Password reset complete.")).toBeVisible();
+  await page.waitForURL("**/login");
   await fill("Email or mobile number", "browser@example.com");
   await fill("Password", password);
   await button("Login");
@@ -115,8 +174,36 @@ try {
   await button("Login");
   await page.waitForURL("**/admin/dashboard");
   await expect(page.getByText("Database totals")).toBeVisible();
+  await expect(page.getByText("verified · 1", { exact: true })).toBeVisible();
+  await checkWidths();
+  await page.goto("/admin/users");
+  await page
+    .getByLabel("Verification", { exact: true })
+    .selectOption("Verified");
+  await expect(
+    page.getByText("browser@example.com", { exact: true }),
+  ).toBeVisible();
+  await checkWidths();
+  await button("Suspend");
+  await button("Continue");
+  await expect(
+    page.getByRole("button", { name: "Activate", exact: true }),
+  ).toBeVisible();
+  await button("Activate");
+  await button("Continue");
+  await expect(
+    page.getByRole("button", { name: "Suspend", exact: true }),
+  ).toBeVisible();
+  await page.goto("/admin/detections");
+  await page.getByLabel("Detection type").selectOption("leaf");
+  await expect(page.getByText("No matching records.")).toBeVisible();
+  await page.getByLabel("Detection type").selectOption("soil");
+  await expect(page.getByAltText("Field upload")).toBeVisible();
+  await checkWidths();
   await page.goto("/admin/contact-messages");
+  await expect(page.getByText("Updating records…")).toHaveCount(0);
   await expect(page.getByText("Integration test")).toBeVisible();
+  await checkWidths();
   const savedContact = page.waitForResponse(
     (r) =>
       r.url().includes("/admin/contact-messages/") &&
@@ -144,7 +231,13 @@ try {
   );
   await button("Refresh health check");
   expect((await checked).status()).toBe(200);
+  await page.locator(".sidebar-bottom button").click();
+  await page.waitForURL(process.env.WEB + "/");
+  await page.goto("/admin/dashboard");
+  await page.waitForURL("**/admin/login");
   expect(errors).toEqual([]);
 } finally {
+  pipe.close();
+  process.stdin.unref?.();
   await browser.close();
 }

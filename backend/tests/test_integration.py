@@ -99,6 +99,10 @@ def test_notification_and_access(client, db, cfg):
         api + "/notifications",
         json={"title": "Notice", "severity": "Low", "action": "Review profile"},
     ).is_success
+    assert client.patch(api, json={"role": "admin"}).status_code == 403
+    db.users.update_one({"role": "admin"}, {"$set": {"verified": True}})
+    assert client.patch(api, json={"role": "admin"}).status_code == 409
+    db.users.update_one({"_id": oid(owner)}, {"$set": {"verified": True}})
     assert client.patch(api, json={"role": "admin"}).is_success
     with TestClient(create_app(cfg)) as other:
         other.cookies.set(COOKIE, token)
@@ -152,14 +156,17 @@ def test_contact_providers(client, db, monkeypatch):
     assert client.post("/api/contact", json=data).json()["delivery"] == "accepted"
     assert db.contact_messages.find_one()["owner"] == db.users.find_one()["_id"]
     cfg.smtp_host = "test"
+    cfg.smtp_user = "test@example.com"
+    cfg.smtp_password = SecretStr("test")
     cfg.smtp_from = "test@example.com"
 
     def fail(cfg, msg):
-        assert msg["To"] == "jahanzaibc03@gmail.com"
+        assert msg["To"] in {"jahanzaibc03@gmail.com", data["email"]}
         raise OSError()
 
     monkeypatch.setattr("app.mail.smtp", fail)
-    for _ in range(4):
+    for n in range(4):
+        data["subject"] = f"Farm {n}"
         assert client.post("/api/contact", json=data).json()["delivery"] == "failed"
     assert client.post("/api/contact", json=data).status_code == 429
     assert db.contact_messages.count_documents({}) == 5

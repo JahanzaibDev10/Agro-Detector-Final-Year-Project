@@ -98,9 +98,15 @@ The cookie uses SameSite Strict, the /api path and Secure in production. Remembe
 
 Public registration always assigns farmer. A local command creates the first administrator. Role and status changes require an administrator, block changes to the caller's own privileges, increment the account version, revoke outstanding sessions and record an event. Account deactivation preserves history. Knowledge publication requires a reviewer and source. A farmer cannot create assistant replies, supply model scores or retrieve someone else's records. Only administrators can view research datasets.
 
-Account recovery and verification use random single-use links with a 15-minute expiry, stored as SHA-256 digests. Links carry the value in the URL fragment. The form sends it to the API in a JSON body and clears it after success. Atomic consumption checks expiry, purpose, account version and email. Password changes revoke prior sessions.
+The local administrator command reserves the configured primary address and checks the current password before promoting an existing farmer. It preserves the account's verification flag. The API blocks self-demotion and self-suspension, protects the primary account and allows only the primary administrator to manage other administrators. Changing roles requires a verified administrator. Promotion also requires a verified recipient.
+
+Account recovery uses a 15-minute link and email verification uses a 24-hour link. Both store SHA-256 digests in password_reset_tokens. The browser reads the link fragment into memory, immediately removes it from the address bar and submits the token in a JSON body on confirmation. A conditional MongoDB update claims an unused, unexpired token for its purpose. The API then checks the account version, email and active status. Password changes revoke prior sessions. A verification link never grants a session.
+
+Registration and recovery schedule email in worker threads after the HTTP response. Recovery returns the same response for known and unknown addresses. Mail configuration failure returns 503 for either. A conditional user update limits each account to one attempt per purpose per minute. Verification also gates enabling email preferences. An SMTP refusal invalidates the link. An uncertain submission leaves it usable until expiry.
 
 ## Contact submission
+
+Matching submissions within five minutes return the existing reference. A sparse unique index handles simultaneous submissions in the same five-minute interval. The visitor acknowledgement uses a separate unique key per recipient per UTC hour. The administrator retry endpoint atomically claims failed or unconfigured notifications. A pending, unknown or accepted outcome blocks automatic resubmission. Administrators should reconcile uncertain outcomes with provider records.
 
 ```mermaid
 sequenceDiagram
@@ -125,7 +131,7 @@ sequenceDiagram
     end
 ```
 
-Delivery values are pending, accepted, failed and unconfigured. A pending entry can remain after an interrupted update. Provider acceptance does not prove inbox delivery. Message review and provider delivery are independent. React cannot submit a fabricated delivery status.
+Delivery values are pending, accepted, failed, unknown and unconfigured. A pending entry can remain after an interrupted update. Provider acceptance does not prove inbox delivery. Message review and provider delivery are independent. React cannot submit a fabricated delivery status.
 
 ## Connection lifecycle
 

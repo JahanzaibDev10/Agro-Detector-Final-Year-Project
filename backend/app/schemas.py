@@ -131,6 +131,13 @@ class Preferences(Input):
 
 
 class Contact(Input):
+    @field_validator("email", "name", "subject", mode="before")
+    @classmethod
+    def safe_headers(cls, v):
+        if isinstance(v, str) and any(c in v for c in ("\r", "\n", "<", ">")):
+            raise ValueError("Invalid header")
+        return v
+
     name: Text
     email: Email
     phone: str = Field(max_length=30)
@@ -139,6 +146,11 @@ class Contact(Input):
 
     @model_validator(mode="after")
     def valid(self):
+        if any(
+            re.search(r"[\x00-\x1f\x7f]", value)
+            for value in (self.name, self.subject, self.phone, self.email)
+        ) or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", self.message):
+            raise ValueError("Invalid characters")
         self.message = self.message.strip()
         if (
             len(self.message) < 10

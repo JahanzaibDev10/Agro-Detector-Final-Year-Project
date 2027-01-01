@@ -11,6 +11,7 @@ Login and registration issue an HttpOnly cookie. DELETE archives supported recor
 | GET | /api/admin/activity-logs | Administrator | — | 200 |
 | GET | /api/admin/contact-messages | Administrator | — | 200 |
 | PATCH | /api/admin/contact-messages/{id} | Administrator | Status | 200 |
+| POST | /api/admin/contact-messages/{id}/retry | Administrator | — | 200 |
 | GET | /api/admin/dashboard | Administrator | — | 200 |
 | GET | /api/admin/dataset-versions | Administrator | — | 200 |
 | POST | /api/admin/dataset-versions | Administrator | Version | 201 |

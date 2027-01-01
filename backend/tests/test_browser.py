@@ -1,6 +1,7 @@
 """Run the actual Vite client against a disposable Uvicorn and mongod process."""
 
 import os
+import secrets
 import shutil
 import subprocess
 import threading
@@ -9,6 +10,7 @@ import urllib.request
 
 import pytest
 import uvicorn
+from pydantic import SecretStr
 
 from app.auth import create_user
 from app.config import ROOT
@@ -19,7 +21,20 @@ from .conftest import free_port
 from .test_api import farmer
 
 
-def test_browser(cfg):
+def test_browser(cfg, monkeypatch):
+    cfg.smtp_host = "mock"
+    cfg.smtp_user = cfg.smtp_from = "mail@example.com"
+    cfg.smtp_password = SecretStr(secrets.token_urlsafe())
+    cfg.contact_receiver_email = "inbox@example.com"
+
+    def capture(settings, msg):
+        body = msg.get_body(("plain",)).get_content()
+        if "#token=" in body:
+            # Only the test browser can read this pipe. Never log a link.
+            proc.stdin.write((body.strip().splitlines()[-1] + "\n").encode())
+            proc.stdin.flush()
+
+    monkeypatch.setattr("app.mail.smtp", capture)
     api_port, web_port = free_port(), free_port()
     cfg.frontend_url = f"http://localhost:{web_port}"
     app = create_app(cfg)
@@ -61,19 +76,27 @@ def test_browser(cfg):
                 time.sleep(0.4)
         else:
             pytest.fail("Vite did not start")
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             ["node", "backend/tests/browser.mjs"],
             cwd=ROOT.parent,
             env=dict(
                 env, WEB=cfg.frontend_url, TEST_ADMIN_PASSWORD=account["password"]
             ),
-            timeout=250,
-            check=True,
+            stdin=subprocess.PIPE,
         )
+        try:
+            proc.wait(timeout=250)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+            proc.stdin.close()
         assert proc.returncode == 0
         assert db.users.count_documents({}) == 2
         assert db.users.find_one({"role": "farmer"})["farm"]["acres"] == "6"
-        assert db.contact_messages.find_one()["delivery"] == "unconfigured"
+        assert db.contact_messages.find_one()["delivery"] == "accepted"
+        assert db.contact_messages.find_one()["confirmation"] == "accepted"
+        assert db.users.find_one({"role": "farmer"})["verified"]
+        assert db.password_reset_tokens.count_documents({"used": True}) == 2
         assert db.feedback.find_one()["status"] == "Reviewed"
         assert db.contact_messages.find_one()["status"] == "Read"
         assert db.recommendations.count_documents({}) == 1

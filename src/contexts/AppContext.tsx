@@ -85,7 +85,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const active = await request<Account>("/auth/me", {}, 0);
         if (active.id !== user.id || active.role !== user.role)
           window.location.reload();
-        else if (active.role === "farmer") await refreshAlerts();
+        else {
+          if (active.verified !== user.verified) setUser(active);
+          if (active.role === "farmer") await refreshAlerts();
+        }
       } catch {
         // Unauthorized responses dispatch agro:expired. A network outage keeps the tab queue.
       }

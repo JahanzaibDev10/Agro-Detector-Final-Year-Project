@@ -28,6 +28,10 @@ def public(row):
         for k, v in row.items()
         if k
         not in {
+            "reset_sent_at",
+            "verification_sent_at",
+            "submission_key",
+            "confirmation_key",
             "password_hash",
             "password",
             "image_key",
@@ -71,6 +75,28 @@ def initialize(db):
     db.knowledge.create_index([("status", 1), ("category", 1)])
     db.settings.create_index("updated_at")
     db.contact_messages.create_index("status")
+    # Existing records have neither field. Never backfill or purge their contents.
+    indexes = db.contact_messages.index_information()
+    for key in ("submission_key", "confirmation_key"):
+        if key + "_1" not in indexes:
+            conflict = next(
+                db.contact_messages.aggregate(
+                    [
+                        {"$match": {key: {"$exists": True}}},
+                        {"$group": {"_id": "$" + key, "n": {"$sum": 1}}},
+                        {"$match": {"n": {"$gt": 1}}},
+                        {"$limit": 1},
+                    ]
+                ),
+                None,
+            )
+            if conflict:
+                raise HTTPException(
+                    503, "Contact index conflict. Review duplicate " + key + " fields."
+                )
+        db.contact_messages.create_index(key, unique=True, sparse=True)
+    db.users.create_index("verified")
+    db.activity_logs.create_index([("actor_role", 1), ("created_at", DESCENDING)])
     db.detections.create_index([("type", 1), ("prediction", 1)])
 
 
@@ -149,6 +175,7 @@ def log_action(db, user, action, target):
         {
             "owner": user["_id"],
             "admin": user["name"],
+            "actor_role": user["role"],
             "action": action,
             "target": str(target),
             "date": stamp,

@@ -1,7 +1,7 @@
 import { PublishedGuidance } from "../../components/Guidance";
 import { MOCK_MODE, request } from "../../services/api";
 import { commit, updateAccount, json, refresh } from "../../services/workspace";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -162,6 +162,13 @@ export function Settings() {
   const { user, theme, setTheme, toast, logout } = useApp();
   const { i18n } = useTranslation();
   const admin = user!.role === "admin";
+  const [sending, setSending] = useState(false);
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
   const [prefs, setPrefs] = useState(() =>
     read(`prefs:${user!.id}`, {
       alerts: true,
@@ -206,19 +213,40 @@ export function Settings() {
             <h2>Account information</h2>
             {!MOCK_MODE && (
               <>
-                <Button
-                  variant="outline"
-                  onClick={async () => {
-                    try {
-                      await request("/auth/request-verification", json("POST"));
-                      toast("Check your email.");
-                    } catch (e) {
-                      toast((e as Error).message);
-                    }
-                  }}
-                >
-                  Verify email
-                </Button>
+                <p>
+                  <Badge tone={user?.verified ? "green" : "amber"}>
+                    {user?.verified ? "Email verified" : "Email unverified"}
+                  </Badge>
+                </p>
+                {!user?.verified && (
+                  <Button
+                    variant="outline"
+                    disabled={sending || wait > 0}
+                    onClick={async () => {
+                      setSending(true);
+                      try {
+                        await request(
+                          "/auth/request-verification",
+                          json("POST"),
+                        );
+                        setWait(60);
+                        toast(
+                          "Verification email accepted. Check your inbox and spam folder.",
+                        );
+                      } catch (e) {
+                        toast((e as Error).message);
+                      } finally {
+                        setSending(false);
+                      }
+                    }}
+                  >
+                    {sending
+                      ? "Sending…"
+                      : wait
+                        ? "Resend in " + wait + "s"
+                        : "Resend verification email"}
+                  </Button>
+                )}
               </>
             )}
             <form

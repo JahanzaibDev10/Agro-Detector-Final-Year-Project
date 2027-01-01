@@ -1,9 +1,9 @@
-import { MOCK_MODE, request } from "../../services/api";
-import { commit, updateAccount, json, refresh } from "../../services/workspace";
+import { MOCK_MODE } from "../../services/api";
+import { commit, refresh } from "../../services/workspace";
 import { Access } from "./Operations";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowUpRight, ShieldCheck, UserRound, Download } from "lucide-react";
+import { ArrowUpRight, UserRound, Download } from "lucide-react";
 import {
   PageTitle,
   Card,
@@ -34,16 +34,37 @@ export default function UsersPage() {
   const { id } = useParams();
   const { toast, user } = useApp();
   const [search, setSearch] = useState("");
+  const [verification, setVerification] = useState("All");
+  const [role, setRole] = useState("All");
   const [district, setDistrict] = useState("All");
   const [status, setStatus] = useState("All");
   const [page, setPage] = useState(1);
   const [target, setTarget] = useState("");
+  const [updating, setUpdating] = useState(!MOCK_MODE);
+  useEffect(() => {
+    if (MOCK_MODE) return;
+    let active = true;
+    setUpdating(true);
+    refresh()
+      .catch((error) => {
+        if (active) toast(error.message);
+      })
+      .finally(() => {
+        if (active) setUpdating(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, toast]);
   const all = db.users().filter((u) => !MOCK_MODE || u.role === "farmer");
   const filtered = all.filter(
     (u) =>
       `${u.name} ${u.email} ${u.mobile}`
         .toLowerCase()
         .includes(search.toLowerCase()) &&
+      (verification === "All" ||
+        !!u.verified === (verification === "Verified")) &&
+      (role === "All" || role === u.role) &&
       (district === "All" || u.district === district) &&
       (status === "All" || u.status === status),
   );
@@ -53,7 +74,7 @@ export default function UsersPage() {
     <>
       <PageTitle
         eyebrow="YOUR FARMING COMMUNITY"
-        title={id ? "Farmer account" : "Users"}
+        title={id ? (MOCK_MODE ? "Farmer account" : "User account") : "Users"}
         description="A little support behind every field."
         action={
           <Button
@@ -70,6 +91,7 @@ export default function UsersPage() {
           </Button>
         }
       />
+      {updating && <p role="status">Refreshing users…</p>}
       {id ? (
         selected ? (
           <div className="profile-grid">
@@ -91,7 +113,7 @@ export default function UsersPage() {
                 ))}
               <div className="button-row">
                 <Button
-                  disabled={selected.id === user?.id}
+                  disabled={updating || selected.id === user?.id}
                   variant={selected.status === "Active" ? "danger" : "primary"}
                   onClick={() => setTarget(selected.id)}
                 >
@@ -119,7 +141,7 @@ export default function UsersPage() {
           </div>
         ) : (
           <Empty
-            title="Farmer not found"
+            title={MOCK_MODE ? "Farmer not found" : "User not found"}
             description="This account may have been deleted."
           />
         )
@@ -132,7 +154,7 @@ export default function UsersPage() {
                 setSearch(v);
                 setPage(1);
               }}
-              placeholder="Search farmers"
+              placeholder={MOCK_MODE ? "Search farmers" : "Search users"}
             />
             <Select
               label="District"
@@ -152,16 +174,39 @@ export default function UsersPage() {
                 setPage(1);
               }}
             />
+            {!MOCK_MODE && (
+              <>
+                <Select
+                  label="Verification"
+                  value={verification}
+                  options={["All", "Verified", "Unverified"]}
+                  onChange={(v) => {
+                    setVerification(v);
+                    setPage(1);
+                  }}
+                />
+                <Select
+                  label="Role"
+                  value={role}
+                  options={["All", "farmer", "admin"]}
+                  onChange={(v) => {
+                    setRole(v);
+                    setPage(1);
+                  }}
+                />
+              </>
+            )}
           </div>
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>FARMER</th>
+                  <th>{MOCK_MODE ? "FARMER" : "USER"}</th>
                   <th>MOBILE</th>
                   <th>DISTRICT</th>
                   <th>REGISTERED</th>
                   <th>ROLE</th>
+                  {!MOCK_MODE && <th>VERIFICATION</th>}
                   <th>STATUS</th>
                   <th>ACTIONS</th>
                 </tr>
@@ -187,6 +232,13 @@ export default function UsersPage() {
                     <td>{u.district}</td>
                     <td>{new Date(u.created).toLocaleDateString()}</td>
                     <td>{u.role === "admin" ? "Administrator" : "Farmer"}</td>
+                    {!MOCK_MODE && (
+                      <td>
+                        <Badge tone={u.verified ? "green" : "amber"}>
+                          {u.verified ? "Verified" : "Unverified"}
+                        </Badge>
+                      </td>
+                    )}
                     <td>
                       <Badge tone={u.status === "Active" ? "green" : "amber"}>
                         {u.status}
@@ -203,7 +255,7 @@ export default function UsersPage() {
                         </Link>
                         <Button
                           variant="ghost"
-                          disabled={u.id === user?.id}
+                          disabled={updating || u.id === user?.id}
                           onClick={() => setTarget(u.id)}
                         >
                           {u.status === "Active" ? "Suspend" : "Activate"}
@@ -217,7 +269,7 @@ export default function UsersPage() {
           </div>
           {!filtered.length && (
             <Empty
-              title="No matching farmers"
+              title={MOCK_MODE ? "No matching farmers" : "No matching users"}
               description="Try a different search or filter."
             />
           )}
@@ -226,7 +278,7 @@ export default function UsersPage() {
       )}
       <Confirm
         open={!!target}
-        title={`${change?.status === "Active" ? "Suspend" : "Activate"} farmer account?`}
+        title={`${change?.status === "Active" ? "Suspend" : "Activate"} ${MOCK_MODE ? "farmer" : "user"} account?`}
         description={`${change?.name}'s account status will change. This action is recorded in the audit log.`}
         onClose={() => setTarget("")}
         onConfirm={async () => {
@@ -252,7 +304,11 @@ export default function UsersPage() {
                 change.id,
                 change.status === "Active" ? "Suspended" : "Active",
               );
-            toast("Farmer status updated and audit event recorded.");
+            toast(
+              MOCK_MODE
+                ? "Farmer status updated and audit event recorded."
+                : "Account status updated and audit event recorded.",
+            );
           }
         }}
       />

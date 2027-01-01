@@ -1,13 +1,20 @@
+import logging
 import secrets
-import smtplib
 from datetime import timedelta
-from email.message import EmailMessage
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+)
+from pymongo.errors import PyMongoError
 
 from . import schemas as s
 from .database import change, database, insert, log_action, now, public
-from .mail import smtp
+from .mail import account_link
 from .security import (
     COOKIE,
     check_password,
@@ -60,11 +67,22 @@ def create_user(db, data, role="farmer"):
 
 
 @router.post("/auth/register", status_code=201)
-def register(data: s.Register, request: Request, response: Response, db=db_dep):
+def register(
+    tasks: BackgroundTasks,
+    data: s.Register,
+    request: Request,
+    response: Response,
+    db=db_dep,
+):
     limit(request, "register", 8)
+    cfg = request.app.state.settings
+    if data.email == cfg.admin_email:
+        raise HTTPException(409, "A matching record already exists.")
     user = create_user(db, data)
     issue(request, response, db, user)
-    return public(user)
+    if cfg.mail_ready:
+        tasks.add_task(queue_link, cfg, db, user, "verify-account")
+    return {**public(user), "verification_queued": cfg.mail_ready}
 
 
 @router.post("/auth/login")
@@ -85,10 +103,9 @@ def login(data: s.Login, request: Request, response: Response, db=db_dep):
 
 
 @router.post("/auth/logout")
-def logout(request: Request, response: Response):
+def logout(request: Request, response: Response, db=db_dep):
     clear(response)
     if request.cookies.get(COOKIE):
-        db = database(request)
         try:
             identity(request, db)
         except HTTPException as exc:
@@ -108,7 +125,14 @@ def me(user=auth):
 
 
 @router.patch("/users/me")
-def update(data: s.UpdateAccount, request: Request, user=auth, db=db_dep):
+def update(
+    data: s.UpdateAccount,
+    request: Request,
+    response: Response,
+    tasks: BackgroundTasks,
+    user=auth,
+    db=db_dep,
+):
     limit(request, "update", 10)
     fields = data.model_dump(exclude_none=True, exclude={"current_password"})
     if not fields:
@@ -119,10 +143,24 @@ def update(data: s.UpdateAccount, request: Request, user=auth, db=db_dep):
     if any(k in fields and fields[k] != user[k] for k in ("email", "mobile")):
         check_password(user, data.current_password or "")
         if fields.get("email", user["email"]) != user["email"]:
-            fields["verified"] = False
+            cfg = request.app.state.settings
+            if (
+                user["role"] == "admin"
+                or fields["email"] == cfg.admin_email
+                or user["email"] == cfg.admin_email
+            ):
+                raise HTTPException(
+                    403, "Administrator email changes require local provisioning."
+                )
+            fields.update(verified=False, auth_version=user["auth_version"] + 1)
     record = change(
         db, "users", {"_id": user["_id"], "auth_version": user["auth_version"]}, fields
     )
+    if "verified" in fields:
+        revoke(db, user)
+        issue(request, response, db, record)
+        if cfg.mail_ready:
+            tasks.add_task(queue_link, cfg, db, record, "verify-account")
     log_action(db, user, "Updated account", user["_id"])
     return public(record)
 
@@ -134,7 +172,7 @@ def deactivate(response: Response, user=auth, db=db_dep):
     change(
         db,
         "users",
-        {"_id": user["_id"]},
+        {"_id": user["_id"], "role": "farmer", "auth_version": user["auth_version"]},
         {"status": "Deactivated", "deleted_at": now()},
     )
     revoke(db, user)
@@ -190,18 +228,43 @@ def prefs(user=auth):
 
 @router.put("/preferences")
 def save_prefs(data: s.Preferences, user=auth, db=db_dep):
+    if data.email and not user.get("verified"):
+        raise HTTPException(403, "Verify your email before enabling email updates.")
     return change(
         db, "users", {"_id": user["_id"]}, {"preferences": data.model_dump()}
     )["preferences"]
 
 
 def send_link(cfg, db, user, kind):
-    if not cfg.smtp_host or not cfg.smtp_from:
-        raise HTTPException(503, "Account email delivery requires SMTP configuration.")
-    if not user:
-        return
+    if not cfg.mail_ready:
+        raise HTTPException(
+            503, "Account email is currently unavailable. Please try later."
+        )
+    verify = kind == "verify-account"
+    stamp = now()
+    field = "verification_sent_at" if verify else "reset_sent_at"
+    query = {
+        "_id": user["_id"],
+        "auth_version": user["auth_version"],
+        "status": "Active",
+        "$or": [
+            {field: {"$exists": False}},
+            {field: {"$lte": stamp - timedelta(seconds=60)}},
+        ],
+    }
+    if verify:
+        query["verified"] = {"$ne": True}
+    if not db.users.update_one(query, {"$set": {field: stamp}}).matched_count:
+        raise HTTPException(
+            429, "Please wait one minute before requesting another link."
+        )
+    ttl = (
+        timedelta(hours=cfg.email_verification_token_expire_hours)
+        if verify
+        else timedelta(minutes=cfg.password_reset_token_expire_minutes)
+    )
     token = secrets.token_urlsafe(40)
-    insert(
+    record = insert(
         db,
         "password_reset_tokens",
         {
@@ -210,24 +273,33 @@ def send_link(cfg, db, user, kind):
             "kind": kind,
             "email": user["email"],
             "version": user["auth_version"],
-            "expires_at": now() + timedelta(minutes=15),
+            "expires_at": stamp + ttl,
             "used": False,
         },
     )
-    msg = EmailMessage()
-    msg["To"], msg["From"] = user["email"], cfg.smtp_from
-    msg["Subject"] = (
-        "Agro-Detector account verification"
-        if kind == "verify-account"
-        else "Agro-Detector password reset"
-    )
-    msg.set_content(
-        f"Open this link within 15 minutes. If you did not request it, ignore this email.\n{cfg.frontend_url}/{kind}#token={token}"
-    )
+    result = account_link(cfg, user["email"], kind, token)
+    if result != "accepted":
+        if result != "unknown":
+            db.password_reset_tokens.update_one(
+                {"_id": record["_id"]}, {"$set": {"used": True}}
+            )
+        raise HTTPException(
+            503,
+            "Email submission could not be confirmed. Check your inbox or retry in a minute.",
+        )
+
+
+def queue_link(cfg, db, user, kind):
+    # Runs in a worker after the HTTP response, including lookup for recovery.
     try:
-        smtp(cfg, msg)
-    except (OSError, smtplib.SMTPException):
-        raise HTTPException(503, "Email service unavailable.")
+        if kind == "reset-password":
+            user = db.users.find_one({"email": user, "status": "Active"})
+        if user:
+            send_link(cfg, db, user, kind)
+    except (HTTPException, PyMongoError, ValueError) as exc:
+        logging.getLogger("uvicorn.error").warning(
+            "Account email unavailable (%s)", type(exc).__name__
+        )
 
 
 def consume(db, token, kind):
@@ -254,27 +326,33 @@ def consume(db, token, kind):
 
 
 @router.post("/auth/forgot-password")
-def forgot(data: s.Recovery, request: Request, db=db_dep):
+def forgot(data: s.Recovery, request: Request, tasks: BackgroundTasks, db=db_dep):
     limit(request, "recovery", 4, 600)
-    send_link(
-        request.app.state.settings,
-        db,
-        db.users.find_one({"email": data.email, "status": "Active"}),
-        "reset-password",
-    )
+    cfg = request.app.state.settings
+    if not cfg.mail_ready:
+        raise HTTPException(
+            503, "Account email is currently unavailable. Please try later."
+        )
+    tasks.add_task(queue_link, cfg, db, data.email, "reset-password")
     return {"ok": True}
 
 
 @router.post("/auth/reset-password")
 def reset(data: s.Reset, request: Request, db=db_dep):
     limit(request, "reset", 6)
-    replace_password(db, consume(db, data.token, "reset-password"), data.password)
-    return {"ok": True}
+    user = consume(db, data.token, "reset-password")
+    replace_password(db, user, data.password)
+    return {
+        "ok": True,
+        "login": "/admin/login" if user["role"] == "admin" else "/login",
+    }
 
 
 @router.post("/auth/request-verification")
 def verification(request: Request, user=auth, db=db_dep):
     limit(request, "verify", 4, 600)
+    if user.get("verified"):
+        raise HTTPException(409, "Your email is already verified.")
     send_link(request.app.state.settings, db, user, "verify-account")
     return {"ok": True}
 
@@ -283,7 +361,20 @@ def verification(request: Request, user=auth, db=db_dep):
 def verify(data: s.Verify, request: Request, db=db_dep):
     limit(request, "verify-link", 10)
     user = consume(db, data.token, "verify-account")
-    change(
-        db, "users", {"_id": user["_id"], "email": user["email"]}, {"verified": True}
+    row = db.users.find_one_and_update(
+        {
+            "_id": user["_id"],
+            "email": user["email"],
+            "auth_version": user["auth_version"],
+            "verified": {"$ne": True},
+            "status": "Active",
+        },
+        {"$set": {"verified": True, "updated_at": now()}},
     )
-    return {"ok": True}
+    if not row:
+        raise HTTPException(400, "Invalid or expired link.")
+    log_action(db, user, "Verified email", user["_id"])
+    return {
+        "ok": True,
+        "login": "/admin/login" if user["role"] == "admin" else "/login",
+    }

@@ -84,6 +84,8 @@ def cfg(server, tmp_path):
         emailjs_service_id="",
         emailjs_private_key="",
         smtp_user="",
+        smtp_password="",
+        admin_email="user9@example.com",
         smtp_host="",
         smtp_from="",
         frontend_url="http://localhost:5173",

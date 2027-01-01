@@ -20,7 +20,11 @@ export async function request<T>(
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
-    path === "/contact" ? 35000 : 15000,
+    path === "/contact" ||
+      path.endsWith("/retry") ||
+      path.endsWith("request-verification")
+      ? 60000
+      : 15000,
   );
   try {
     const headers = new Headers(options.headers);

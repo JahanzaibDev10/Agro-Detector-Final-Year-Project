@@ -27,6 +27,8 @@ class User(s.Account, Document):
     created: AwareDatetime
     status: Literal["Active", "Suspended", "Deactivated"]
     verified: bool
+    verification_sent_at: AwareDatetime | None = None
+    reset_sent_at: AwareDatetime | None = None
     farm: s.Farm
     preferences: s.Preferences
 
@@ -49,7 +51,13 @@ class AccountToken(Owned):
 class Contact(s.Contact, Document):
     owner: ObjectId | None
     status: Literal["New", "Read", "Resolved"]
-    delivery: Literal["pending", "accepted", "failed", "unconfigured"]
+    delivery: Literal["pending", "accepted", "failed", "unconfigured", "unknown"]
+    submission_key: str | None = None
+    confirmation_key: str | None = None
+    confirmation: (
+        Literal["pending", "accepted", "failed", "unconfigured", "unknown", "skipped"]
+        | None
+    ) = None
 
 
 class Photo(Document):
@@ -100,6 +108,7 @@ class Recommendation(s.Recommendation, Owned):
 
 
 class Activity(Owned):
+    actor_role: Literal["farmer", "admin"] | None = None
     date: AwareDatetime
     admin: s.Text
     action: s.Text

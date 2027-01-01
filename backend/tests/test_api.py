@@ -158,6 +158,10 @@ def test_reset(client, monkeypatch):
     data = register(client)
     captured = []
     cfg = client.app.state.settings
+    from pydantic import SecretStr
+
+    cfg.smtp_user = "test@example.com"
+    cfg.smtp_password = SecretStr("test")
     cfg.smtp_host = "localhost"
     cfg.smtp_from = "test@example.com"
 
@@ -174,10 +178,18 @@ def test_reset(client, monkeypatch):
         def starttls(self, **kwargs):
             pass
 
-        def send_message(self, msg):
-            captured.append(msg.get_content().split("#token=")[1].strip())
+        def close(self):
+            pass
 
-    monkeypatch.setattr("app.auth.smtplib.SMTP", Mail)
+        def login(self, *args):
+            pass
+
+        def send_message(self, msg):
+            captured.append(
+                msg.get_body(("plain",)).get_content().split("#token=")[1].strip()
+            )
+
+    monkeypatch.setattr("app.mail.smtplib.SMTP", Mail)
     assert client.post("/api/auth/request-verification").is_success
     assert client.post("/api/auth/verify", json={"token": captured.pop()}).is_success
     assert client.post(

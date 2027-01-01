@@ -19,9 +19,19 @@ Use Python 3.11 or later, Node 22.12 or later, npm and Windows PowerShell. In a 
 .\start-agro-detector.bat
 ```
 
-Open [Agro Detector](http://localhost:5173) and [API documentation](http://localhost:8000/docs). Create a farmer at /register. Use `.\scripts\agro.ps1 admin` for the first administrator, then /admin/login. The production client and normal development server require FastAPI. They never sign in using demonstration data.
+Open [Agro Detector](http://localhost:5173) and [API documentation](http://localhost:8000/docs). Create a farmer at /register. The production client and normal development server require FastAPI. They never sign in using demonstration data.
+
+## Administrator and account email
+
+Set `ADMIN_EMAIL` in the private `backend/.env` before provisioning. Run `.\scripts\agro.ps1 admin` in an interactive terminal. For an existing farmer the hidden prompt checks the current Agro Detector password, preserves the profile and password, promotes the account and revokes existing sessions. For a new account follow the profile and password prompts. The command checks login, protected APIs and logout. Use [administrator sign-in](http://localhost:5173/admin/login) afterward.
+
+Run `.\scripts\agro.ps1 gmail` for [guided Gmail setup](docs/OPERATIONS.md#email). It opens Google App Passwords, takes hidden input and sends a test to the configured contact inbox. Restart the backend after setup. Use `.\scripts\agro.ps1 smtp` for subsequent tests. Verification links expire after 24 hours and reset links after 15 minutes. Settings supports resending verification. Contact submissions remain visible in the administrator dashboard even if email is unavailable.
+
+Run `.\scripts\agro.ps1 test` and `npm.cmd run test:e2e` for the local suites. The [operations guide](docs/OPERATIONS.md#reproducing-tests) covers browser prerequisites and the separate Atlas transaction check.
 
 ## FYP technical documents
+
+- [Administrator, authentication, email and Atlas integration report](ADMIN_EMAIL_INTEGRATION_REPORT.md)
 
 - [Setup, Atlas, mail and deployment](docs/OPERATIONS.md)
 - [System design, security and sequences](docs/ARCHITECTURE.md)

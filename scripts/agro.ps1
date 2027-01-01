@@ -1,4 +1,4 @@
-param([ValidateSet("setup","atlas","init","seed","admin","check","backend","frontend","dev","test","integration")][string]$Action="dev")
+param([ValidateSet("setup","atlas","init","seed","admin","check","smtp","gmail","backend","frontend","dev","test","integration")][string]$Action="dev")
 $ErrorActionPreference="Stop"
 $root=Split-Path -Parent $PSScriptRoot
 $backend=Join-Path $root "backend"
@@ -24,7 +24,7 @@ if ($Action -eq "setup"){
 }
 if (!(Test-Path -LiteralPath $python)) {throw "Run scripts\agro.ps1 setup first."}
 Set-Location -LiteralPath $backend
-if ($Action -in "setup","init","seed","atlas","admin","check"){
+if ($Action -in "setup","init","seed","atlas","admin","check","smtp","gmail"){
  & $python -m scripts.manage $Action
  Assert-CommandSuccess
  exit

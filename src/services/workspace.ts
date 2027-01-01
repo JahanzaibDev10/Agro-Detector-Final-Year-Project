@@ -164,6 +164,7 @@ export async function updateAccount(data: unknown) {
           name: user.name,
           email: user.email,
           mobile: user.mobile,
+          verified: user.verified,
           district: user.district,
         }
       : u,

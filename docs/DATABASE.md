@@ -35,7 +35,7 @@ All documents include UTC BSON dates `created_at` and `updated_at`. The followin
 
 | Collection | Stored fields and validation | Additional indexes |
 |---|---|---|
-| users | name, lowercased email, normalized Pakistani mobile, district, password_hash, role farmer or admin, status Active, Suspended or Deactivated, auth_version integer, verified boolean, created date, embedded farm and preferences | unique email, unique mobile, role + status |
+| users | name, lowercased email, normalized Pakistani mobile, district, password_hash, role farmer or admin, status Active, Suspended or Deactivated, auth_version integer, verified boolean, created date, optional verification_sent_at and reset_sent_at, embedded farm and preferences | unique email, unique mobile, role + status, verified |
 | user_sessions | owner, expires_at date, revoked boolean, version integer tied to the account | owner + created_at descending, created_at, TTL expires_at |
 | password_reset_tokens | owner, token_hash, email, version integer, purpose kind reset-password or verify-account, expires_at date, used boolean | owner + created_at descending, created_at, unique token_hash, TTL expires_at |
 | detections | owner, type soil or leaf, image metadata, location, date, saved boolean, prediction?, confidence? number, model?, status Manual or Awaiting inference | owner + created_at descending, created_at, type + prediction |
@@ -43,10 +43,10 @@ All documents include UTC BSON dates `created_at` and `updated_at`. The followin
 | recommendations | owner, type, title, content, date. Saved planner outputs | owner + created_at descending, created_at |
 | feedback | owner, name, rating integer 1–5, content, type, analysis? ObjectId, status Pending, Reviewed or Resolved, date | owner + created_at descending, created_at |
 | notifications | owner, title, severity Low, Medium or High, action, read and muted booleans, date | owner + created_at descending, created_at |
-| contact_messages | owner? or null, name, email, phone, subject, message 10–5000 characters, status New, Read or Resolved, delivery pending, accepted, failed or unconfigured | owner + created_at descending, created_at, status |
+| contact_messages | owner? or null, name, email, phone, subject, message 10–5000 characters, status New, Read or Resolved, delivery pending, accepted, failed, unknown or unconfigured, optional confirmation with the same states or skipped, optional submission_key and confirmation_key digests | owner + created_at descending, created_at, status, separate sparse unique indexes on submission_key and confirmation_key |
 | chat_history | owner, title, messages array of up to 200 objects containing id, role, text and optional vote. Client writes may only contain user messages | owner + created_at descending, created_at |
 | weather_history | Reserved for actual provider results. Owner, location, condition, numeric temp, humidity, wind and rain. No producer is enabled | owner + created_at descending, created_at |
-| activity_logs | owner, actor display name in admin, action, target identifier or label, date | owner + created_at descending, created_at |
+| activity_logs | owner, actor display name in admin, optional actor_role at event time, action, target identifier or label, date | owner + created_at descending, created_at, actor_role + created_at descending |
 | datasets | type, label, image metadata, district, tehsil, village, gps, collection date string, collector, lighting, source, review, reviewer, version, field and fingerprint | type + review |
 | dataset_versions | name, date, integer count, images array of selected metadata and IDs. No file contents or storage keys | unique name |
 | models | name, version, dataset label, status, numeric accuracy, precision, recall and f1 in 0–100, registry date | unique name + version |

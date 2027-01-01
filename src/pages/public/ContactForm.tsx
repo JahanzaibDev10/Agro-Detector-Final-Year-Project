@@ -6,6 +6,7 @@ import { Button, Field } from "../../components/ui";
 
 export default function ContactForm() {
   const pending = useRef(false);
+  const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [delivery, setDelivery] = useState("");
   const [error, setError] = useState("");
@@ -41,6 +42,7 @@ export default function ContactForm() {
         json("POST", { name, email, phone, subject, message }),
       );
       if (!result.id) throw new Error("Unable to confirm submission.");
+      setReference(result.id);
       setDelivery(result.delivery);
       form.reset();
     } catch (failure) {
@@ -56,6 +58,7 @@ export default function ContactForm() {
         <Check size={40} />
         <h3>Application saved.</h3>
         <p>The team can read it in the dashboard.</p>
+        <small>Reference {reference}</small>
         <p>
           {delivery === "accepted"
             ? "The email service accepted the notification."
@@ -63,7 +66,9 @@ export default function ContactForm() {
               ? "Email notifications are not configured."
               : delivery === "failed"
                 ? "Email notification failed."
-                : "Email status pending."}
+                : delivery === "unknown"
+                  ? "Email acceptance could not be confirmed. Your message is saved."
+                  : "Email status pending."}
         </p>
         <Button onClick={() => setDelivery("")}>Write another message</Button>
       </div>

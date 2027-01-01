@@ -2,7 +2,14 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qsl, quote, urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import (
+    AliasChoices,
+    EmailStr,
+    Field,
+    SecretStr,
+    TypeAdapter,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,13 +44,43 @@ class Settings(BaseSettings):
     emailjs_public_key: SecretStr = SecretStr("")
     emailjs_private_key: SecretStr = SecretStr("")
     smtp_host: str = ""
-    smtp_port: int = 587
-    smtp_user: str = ""
+    smtp_port: int = Field(587, ge=1, le=65535)
+    smtp_use_tls: bool = True
+    smtp_user: str = Field(
+        "", validation_alias=AliasChoices("smtp_username", "smtp_user")
+    )
+    admin_email: EmailStr = "jahanzaibc03@gmail.com"
+    contact_receiver_email: EmailStr = "jahanzaibc03@gmail.com"
+    email_from_name: str = Field("Agro Detector", pattern=r"^[^\r\n]{1,80}$")
+    backend_url: str = "http://localhost:8000"
+    password_reset_token_expire_minutes: int = Field(15, ge=1, le=15)
+    email_verification_token_expire_hours: int = Field(24, ge=1, le=24)
     smtp_password: SecretStr = SecretStr("")
-    smtp_from: str = ""
+    smtp_from: str = Field("", validation_alias=AliasChoices("email_from", "smtp_from"))
+
+    @property
+    def mail_ready(self):
+        return bool(
+            self.smtp_host
+            and self.smtp_from
+            and self.smtp_user
+            and self.smtp_password.get_secret_value().strip()
+        )
 
     @model_validator(mode="after")
     def validate_config(self):
+        if not self.smtp_use_tls:
+            raise ValueError("SMTP requires STARTTLS")
+        self.admin_email = self.admin_email.lower()
+        if self.smtp_password.get_secret_value() and not self.mail_ready:
+            raise ValueError("Incomplete SMTP configuration")
+        if self.smtp_from:
+            self.smtp_from = TypeAdapter(EmailStr).validate_python(self.smtp_from)
+        if self.smtp_host.lower() == "smtp.gmail.com":
+            if self.smtp_port != 587:
+                raise ValueError("Gmail STARTTLS requires port 587")
+            if self.smtp_user:
+                self.smtp_user = TypeAdapter(EmailStr).validate_python(self.smtp_user)
         url = urlsplit(self.frontend_url)
         if (
             not url.hostname
@@ -51,7 +88,9 @@ class Settings(BaseSettings):
             or url.path
             or url.query
             or url.fragment
-            or url.username
+            or url.username is not None
+            or "\\" in self.frontend_url
+            or any(c.isspace() for c in self.frontend_url)
         ):
             raise ValueError("FRONTEND_URL must be an exact origin")
         uri = self.mongodb_uri.get_secret_value()

@@ -1,5 +1,7 @@
 # Agro Detector implementation checklist
 
+This report describes the earlier backend milestone. See the [administrator and email integration report](../ADMIN_EMAIL_INTEGRATION_REPORT.md) for the current API count, Atlas checks, email setup and account status.
+
 - [x] Inspect tracked and untracked work, routes, services, documentation, configuration and tests.
 - [x] Verify the local MongoDB test binary and install the verified Atlas CLI locally.
 - [x] Authenticate to Project 0, inspect Cluster0, allow the current IP and create the scoped database account.
