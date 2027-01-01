@@ -1,15 +1,13 @@
+import { request } from "../../services/api";
+import { json } from "../../services/workspace";
 import { useRef, useState, type FormEvent } from "react";
-import emailjs from "@emailjs/browser";
 import { ArrowUpRight, Check, LoaderCircle } from "lucide-react";
 import { Button, Field } from "../../components/ui";
 
 export default function ContactForm() {
-  const service = import.meta.env.VITE_EMAILJS_SERVICE_ID?.trim();
-  const template = import.meta.env.VITE_EMAILJS_TEMPLATE_ID?.trim();
-  const publicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY?.trim();
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [delivery, setDelivery] = useState("");
   const [error, setError] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -34,48 +32,40 @@ export default function ContactForm() {
     if (!/^\+?\d{7,15}$/.test(phone.replace(/[\s().-]/g, "")))
       return setError("Enter a phone number with 7 to 15 digits.");
 
-    if (!service || !template || !publicKey)
-      return setError("Email service is unavailable. Please try again later.");
-
     pending.current = true;
     setBusy(true);
     setError("");
     try {
-      const response = await emailjs.send(
-        service,
-        template,
-        {
-          from_name: name,
-          from_email: email,
-          reply_to: email,
-          phone,
-          subject,
-          message,
-          submitted_at: new Date().toISOString(),
-        },
-        { publicKey, limitRate: { id: "agro-contact", throttle: 15000 } },
+      const result = await request<{ delivery: string; id: string }>(
+        "/contact",
+        json("POST", { name, email, phone, subject, message }),
       );
-      if (response.status !== 200) throw response;
+      if (!result.id) throw new Error("Unable to confirm submission.");
+      setDelivery(result.delivery);
       form.reset();
-      setSent(true);
     } catch (failure) {
-      setError(
-        (failure as { status?: number })?.status === 429
-          ? "Please wait before sending another message."
-          : "Your message could not be sent. Please try again.",
-      );
+      setError((failure as Error).message);
     } finally {
       pending.current = false;
       setBusy(false);
     }
   }
-
-  if (sent)
+  if (delivery)
     return (
       <div className="empty" role="status">
         <Check size={40} />
-        <h3>Your message has been sent.</h3>
-        <Button onClick={() => setSent(false)}>Write another message</Button>
+        <h3>Application saved.</h3>
+        <p>The team can read it in the dashboard.</p>
+        <p>
+          {delivery === "accepted"
+            ? "The email service accepted the notification."
+            : delivery === "unconfigured"
+              ? "Email notifications are not configured."
+              : delivery === "failed"
+                ? "Email notification failed."
+                : "Email status pending."}
+        </p>
+        <Button onClick={() => setDelivery("")}>Write another message</Button>
       </div>
     );
 

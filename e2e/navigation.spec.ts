@@ -19,22 +19,19 @@ for (const width of [768, 1440]) {
     for (const [key, value] of Object.entries(fields))
       await form.locator(`[name="${key}"]`).fill(value);
     let attempts = 0;
-    await page.route("**/api/v1.0/email/send", async (route) => {
+    await page.route("**/api/contact", async (route) => {
       attempts++;
-      const payload = route.request().postDataJSON();
-      expect(payload.template_params).toMatchObject({
-        from_name: fields.name,
-        from_email: fields.email,
-        reply_to: fields.email,
-        phone: fields.phone,
-        subject: fields.subject,
-        message: fields.message,
-        submitted_at: expect.stringMatching(/^\d{4}-.*T.*Z$/),
-      });
+      expect(route.request().postDataJSON()).toEqual(fields);
       await route.fulfill({
-        status: attempts === 1 ? 500 : 200,
-        body: attempts === 1 ? "Unavailable" : "OK",
-        headers: { "Access-Control-Allow-Origin": "*" },
+        status: attempts === 1 ? 503 : 201,
+        json:
+          attempts === 1
+            ? { detail: "Submission could not be sent" }
+            : { id: "saved", delivery: "accepted" },
+        headers: {
+          "Access-Control-Allow-Origin": "http://localhost:5179",
+          "Access-Control-Allow-Credentials": "true",
+        },
       });
     });
     await submit.click();
@@ -44,7 +41,7 @@ for (const width of [768, 1440]) {
     await page.clock.fastForward(16000);
     await submit.click();
     await expect(page.locator(".contact-grid [role=status]")).toContainText(
-      "Your message has been sent",
+      "email service accepted",
     );
     expect(attempts).toBe(2);
     await page.getByRole("button", { name: "Write another message" }).click();
@@ -73,12 +70,12 @@ test("mobile public menu reaches contact and validates required fields", async (
   await page.locator(".public-actions .language").click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(form.getByRole("alert")).toContainText("فون");
-  await page.route("**/api/v1.0/email/send", async (route) => {
+  await page.route("**/api/contact", async (route) => {
     const payload = route.request().postDataJSON();
-    expect(payload.template_params.reply_to).toBe("visitor@example.test");
+    expect(payload.email).toBe("visitor@example.test");
     await route.fulfill({
-      status: 200,
-      body: "OK",
+      status: 201,
+      json: { id: "saved", delivery: "accepted" },
       headers: { "Access-Control-Allow-Origin": "*" },
     });
   });
@@ -86,7 +83,7 @@ test("mobile public menu reaches contact and validates required fields", async (
   await form.locator("[name=phone]").fill("03123456789");
   await form.getByRole("button").click();
   await expect(page.locator(".contact-grid [role=status]")).toContainText(
-    "بھیج دیا",
+    "محفوظ ہو گئی",
   );
 });
 

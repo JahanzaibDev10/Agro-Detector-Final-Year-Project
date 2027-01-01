@@ -1,3 +1,5 @@
+> Historical prototype record. See [current integration and results](IMPLEMENTATION.md) for the FastAPI and Atlas implementation.
+
 # Verification record
 
 Executed on **28 December 2026** using Node 24 and installed Google Chrome. Implementation status and practical limitations remain separate from test results.

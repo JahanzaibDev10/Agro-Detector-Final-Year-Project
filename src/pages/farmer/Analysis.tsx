@@ -1,3 +1,6 @@
+import { DiseaseGuide } from "../../components/Guidance";
+import { MOCK_MODE, request } from "../../services/api";
+import { commit, updateAccount, json, refresh } from "../../services/workspace";
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,7 +33,7 @@ import {
 } from "../../components/ui";
 import ImageUploader from "../../components/ImageUploader";
 import { useApp } from "../../contexts/AppContext";
-import { analysisService, db } from "../../services/mock";
+import { analysisService, db } from "../../services/data";
 import { write, uid } from "../../services/storage";
 import { downloadReport } from "../../utils/files";
 import { soilClasses } from "../../data/seed";
@@ -69,16 +72,21 @@ export default function AnalysisPage() {
         setError("This image is already queued.");
         return;
       }
-      write("queue", [
-        ...queue,
-        {
-          id: uid(),
-          owner: user!.id,
-          type,
-          image,
-          date: new Date().toISOString(),
-        },
-      ]);
+      {
+        if (
+          !(await commit("queue", [
+            ...queue,
+            {
+              id: uid(),
+              owner: user!.id,
+              type,
+              image,
+              date: new Date().toISOString(),
+            },
+          ]))
+        )
+          return;
+      }
       toast("Analysis queued. Retry it from History when online.");
       setImage("");
       return;
@@ -106,7 +114,13 @@ export default function AnalysisPage() {
             ? "Good decisions start from the ground up. Let’s explore your soil."
             : "Healthy leaves, healthier possibilities. Take a closer look at your cotton crop."
         }
-        action={<Badge tone="neutral">SIMULATED AI · RESEARCH PREVIEW</Badge>}
+        action={
+          <Badge tone="neutral">
+            {MOCK_MODE
+              ? "SIMULATED AI · RESEARCH PREVIEW"
+              : "CNN · Not Connected"}
+          </Badge>
+        }
       />
       <div className="analysis-steps">
         <span className="active">
@@ -136,27 +150,40 @@ export default function AnalysisPage() {
             <div className="analysis-progress">
               <div>
                 <ScanLine className="spin" size={17} />
-                <strong>Preparing your simulated insights…</strong>
+                <strong>
+                  {MOCK_MODE
+                    ? "Preparing your simulated insights…"
+                    : "Saving your image…"}
+                </strong>
                 <span>{progress}%</span>
               </div>
               <div className="progress">
                 <span style={{ width: `${progress}%` }} />
               </div>
               <small>
-                Image quality → Demo classification → Advisory guidance
+                {MOCK_MODE
+                  ? "Image quality → Demo classification → Advisory guidance"
+                  : "Upload only · No prediction will be generated"}
               </small>
             </div>
           )}
           {error && <Notice tone="error">{error}</Notice>}
           <div className="analysis-submit">
             <span>
-              <ShieldCheck size={15} /> Your image stays in this browser.
+              <ShieldCheck size={15} />{" "}
+              {MOCK_MODE
+                ? "Your image stays in this browser."
+                : "Images are saved in your account. Offline queues last until you close or reload the page."}
             </span>
             <Button disabled={!image || busy} onClick={analyze}>
               {busy
-                ? "Analyzing…"
+                ? MOCK_MODE
+                  ? "Analyzing…"
+                  : "Saving your image…"
                 : online
-                  ? t("Analyze image")
+                  ? MOCK_MODE
+                    ? t("Analyze image")
+                    : "Save image"
                   : "Queue analysis"}
               <ArrowRight size={17} />
             </Button>
@@ -208,12 +235,13 @@ export default function AnalysisPage() {
               <p>
                 {type === "soil"
                   ? "A photograph cannot measure soil pH, NPK or chemical composition. Laboratory testing is essential for nutrient decisions."
-                  : "Demo predictions are not confirmed diagnoses. Ask a local agricultural expert before treatment. No pesticide dosages are prescribed."}
+                  : "Images alone cannot confirm a diagnosis. Ask a local agricultural expert before treatment. No pesticide dosages are prescribed."}
               </p>
             </div>
           </Notice>
         </div>
       </div>
+      {type === "leaf" && !MOCK_MODE && <DiseaseGuide />}
     </>
   );
 }
@@ -232,6 +260,70 @@ export function AnalysisResult() {
       />
     );
   const soil = r.type === "soil";
+  if (!r.model || !r.prediction || r.confidence == null)
+    return (
+      <>
+        <PageTitle
+          title={soil ? "Soil Analysis" : "Disease Detection"}
+          eyebrow="FIELD RECORD"
+          description="Your image has been saved."
+        />
+        <div className="result-grid">
+          <Card className="result-photo">
+            <img src={r.image} alt="Your uploaded image" />
+          </Card>
+          <Card>
+            <h2>{r.prediction || "Awaiting inference"}</h2>
+            <Notice>
+              TensorFlow CNN · Not Connected. No AI prediction or confidence
+              score is available.
+            </Notice>
+            {soil && (
+              <>
+                <Select
+                  label="Manual soil selection"
+                  options={soilClasses}
+                  value={manual}
+                  onChange={setManual}
+                />
+                <Button
+                  onClick={async () => {
+                    try {
+                      await request(
+                        "/detections/" + r.id,
+                        json("PATCH", { manual }),
+                      );
+                      await refresh();
+                      toast("Manual soil selection saved.");
+                    } catch (e) {
+                      toast((e as Error).message);
+                    }
+                  }}
+                >
+                  Save manual classification
+                </Button>
+              </>
+            )}
+            <div className="button-row">
+              <Go to="/farmer/history">History</Go>
+              <Button
+                onClick={() =>
+                  downloadReport("Field record", [
+                    r.location,
+                    r.date,
+                    r.prediction
+                      ? "Manual selection: " + r.prediction
+                      : "Awaiting inference",
+                  ])
+                }
+              >
+                Download PDF
+              </Button>
+            </div>
+          </Card>
+        </div>
+      </>
+    );
   const traits: Record<string, [string, string, string]> = {
     Sandy: [
       "Coarse and gritty texture; tends to drain quickly.",
@@ -256,7 +348,7 @@ export function AnalysisResult() {
       `Date: ${new Date(r.date).toLocaleString()}`,
       `Location: ${r.location}`,
       `Prediction: ${r.prediction}`,
-      r.model.startsWith("Manual")
+      r.model?.startsWith("Manual")
         ? "Manual selection — no AI confidence score"
         : `Confidence: ${r.confidence}% (illustrative)`,
       `Model: ${r.model}`,
@@ -278,8 +370,7 @@ export function AnalysisResult() {
         }
       />
       <Notice tone="warning">
-        Simulated AI result · This is a demonstration classification, not a
-        measured model prediction or a laboratory diagnosis.
+        Use laboratory tests and field inspection to confirm the result.
       </Notice>
       <div className="result-grid">
         <Card className="result-photo">
@@ -293,7 +384,9 @@ export function AnalysisResult() {
           </div>
         </Card>
         <Card className="result-main">
-          <Badge>ANALYSIS COMPLETE · SIMULATED</Badge>
+          <Badge>
+            {MOCK_MODE ? "ANALYSIS COMPLETE · SIMULATED" : "ANALYSIS COMPLETE"}
+          </Badge>
           <h2>{t(r.prediction)}</h2>
           <p>
             {soil
@@ -302,7 +395,7 @@ export function AnalysisResult() {
                 ? "Illustrative healthy leaf classification"
                 : "Illustrative disease classification"}
           </p>
-          {r.model.startsWith("Manual") ? (
+          {r.model?.startsWith("Manual") ? (
             <Badge tone="neutral">
               Manually selected · No AI confidence score
             </Badge>
@@ -326,13 +419,20 @@ export function AnalysisResult() {
           <div className="button-row">
             <Button
               variant="outline"
-              onClick={() => {
-                write(
-                  "history",
-                  db
-                    .history()
-                    .map((a) => (a.id === r.id ? { ...a, saved: true } : a)),
-                );
+              onClick={async () => {
+                {
+                  if (
+                    !(await commit(
+                      "history",
+                      db
+                        .history()
+                        .map((a) =>
+                          a.id === r.id ? { ...a, saved: true } : a,
+                        ),
+                    ))
+                  )
+                    return;
+                }
                 toast("Result saved to your history.");
               }}
             >
@@ -364,20 +464,25 @@ export function AnalysisResult() {
                 onChange={setManual}
               />
               <Button
-                onClick={() => {
-                  write(
-                    "history",
-                    db.history().map((a) =>
-                      a.id === r.id
-                        ? {
-                            ...a,
-                            prediction: manual,
-                            model: "Manual selection (not AI)",
-                            confidence: 100,
-                          }
-                        : a,
-                    ),
-                  );
+                onClick={async () => {
+                  {
+                    if (
+                      !(await commit(
+                        "history",
+                        db.history().map((a) =>
+                          a.id === r.id
+                            ? {
+                                ...a,
+                                prediction: manual,
+                                model: "Manual selection (not AI)",
+                                confidence: 100,
+                              }
+                            : a,
+                        ),
+                      ))
+                    )
+                      return;
+                  }
                   toast("Manual soil selection saved.");
                 }}
               >
@@ -416,7 +521,7 @@ export function AnalysisResult() {
               <h3>Possible symptoms</h3>
               <p>
                 {r.prediction === "Healthy"
-                  ? "Even coloration with no obvious lesions in this simulated example."
+                  ? "Even coloration with no obvious lesions in this example."
                   : r.prediction.includes("Curl")
                     ? "Curling, thickened veins, yellowing and stunted growth may occur."
                     : r.prediction.includes("Blight")

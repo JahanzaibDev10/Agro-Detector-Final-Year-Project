@@ -6,29 +6,24 @@ import type {
   Alert,
   DatasetImage,
   Knowledge,
-  Model,
   Feedback,
   Audit,
 } from "../types";
-/** REST contract facade. The UI uses mock adapters until FastAPI is deployed. */
+/** Original SDS proposals for future providers. See data.ts for live operations. */
 import { request } from "./api";
 export interface LoginRequest {
   identifier: string;
+  admin?: boolean;
+  remember?: boolean;
   password: string;
 }
-export interface LoginResponse {
-  user: User;
-  access_token?: string;
-  token_type?: "bearer";
-}
+export type LoginResponse = User;
 export interface RegistrationRequest {
   name: string;
   mobile: string;
   email: string;
   password: string;
   district: string;
-  language: "en" | "ur";
-  consent: boolean;
 }
 export interface WeatherResponse {
   location: string;
@@ -106,15 +101,11 @@ export interface ChatRequest {
   conversationId?: string;
 }
 export interface HealthResponse {
-  checkedAt: string;
-  simulated: boolean;
-  services: { name: string; status: string }[];
-}
-export interface ReportResponse {
-  title: string;
-  generatedAt: string;
-  simulated: boolean;
-  rows: Record<string, unknown>[];
+  backend: { status: string; checked_at: string };
+  database: { status: string; checked_at: string; latency_ms: number };
+  weather: string;
+  chatbot: string;
+  inference: string;
 }
 const query = (v: object) =>
   new URLSearchParams(
@@ -156,96 +147,37 @@ export const rest = {
     get: () => request<Farm>("/profile"),
     save: (body: Farm) => request<Farm>("/profile", json("PUT", body)),
   },
-  analysis: {
-    soil: (file: File) => {
-      const form = new FormData();
-      form.append("image", file);
-      return request<Analysis>("/analysis/soil", {
-        method: "POST",
-        body: form,
-      });
-    },
-    leaf: (file: File) => {
-      const form = new FormData();
-      form.append("image", file);
-      return request<Analysis>("/analysis/leaf", {
-        method: "POST",
-        body: form,
-      });
-    },
-  },
   history: {
-    list: (
-      params: {
-        page?: number;
-        pageSize?: number;
-        search?: string;
-        type?: string;
-        from?: string;
-        to?: string;
-      } = {},
-    ) => request<Page<Analysis>>(`/history?${query(params)}`),
-    get: (id: string) => request<Analysis>(`/history/${id}`),
+    list: (params: { page?: number; pageSize?: number } = {}) =>
+      request<Page<Analysis>>("/detections?" + query(params)),
+    get: (id: string) => request<Analysis>("/detections/" + id),
     remove: (id: string) =>
-      request<void>(`/history/${id}`, { method: "DELETE" }),
-    report: (id: string) => request<ReportResponse>(`/history/${id}/report`),
-  },
-  fertilizer: (params: FertilizerRequest) =>
-    request<FertilizerResponse>(`/advice/fertilizer?${query(params)}`),
-  crops: (params: CropRequest) =>
-    request<CropAdvice[]>(`/recommendations/crops?${query(params)}`),
-  weather: {
-    current: (location: string) =>
-      request<WeatherResponse>(`/weather/current?${query({ location })}`),
-    forecast: (location: string) =>
-      request<ForecastDay[]>(`/weather/forecast?${query({ location })}`),
+      request<{ ok: boolean }>("/detections/" + id, { method: "DELETE" }),
   },
   alerts: {
-    list: () => request<Alert[]>("/alerts"),
+    list: () => request<Page<Alert>>("/notifications"),
     mute: (id: string, muted: boolean) =>
-      request<Alert>(`/alerts/${id}/mute`, json("PATCH", { muted })),
+      request<Alert>(
+        "/notifications/" + id + "/read",
+        json("PATCH", { muted }),
+      ),
   },
-  irrigation: (body: IrrigationRequest) =>
-    request<IrrigationResponse>("/irrigation/plan", json("POST", body)),
-  chat: (body: ChatRequest) =>
-    request<{ text: string; conversationId: string; simulated: boolean }>(
-      "/chat/message",
-      json("POST", body),
-    ),
-  feedback: (body: Omit<Feedback, "id" | "status" | "date">) =>
-    request<Feedback>("/feedback", json("POST", body)),
+  feedback: (
+    body: Pick<Feedback, "type" | "rating" | "content"> & { analysis?: string },
+  ) => request<Feedback>("/feedback", json("POST", body)),
   admin: {
-    uploadDataset: (
-      type: "soil" | "leaf",
-      files: File[],
-      metadata: Partial<DatasetImage>,
-    ) => {
-      const form = new FormData();
-      files.forEach((f) => form.append("images", f));
-      form.append("metadata", JSON.stringify(metadata));
-      return request<DatasetImage[]>(`/admin/datasets/${type}`, {
-        method: "POST",
-        body: form,
-      });
-    },
-    reports: (params: { from?: string; to?: string; category?: string }) =>
-      request<ReportResponse>(`/admin/reports?${query(params)}`),
-    createKnowledge: (body: Knowledge) =>
+    uploadDataset: (body: Omit<DatasetImage, "id">) =>
+      request<DatasetImage>("/admin/datasets", json("POST", body)),
+    createKnowledge: (body: Omit<Knowledge, "updated" | "id">) =>
       request<Knowledge>("/admin/knowledge-base", json("POST", body)),
-    updateKnowledge: (id: string, body: Knowledge) =>
-      request<Knowledge>(`/admin/knowledge-base/${id}`, json("PUT", body)),
-    users: (params: {
-      page?: number;
-      search?: string;
-      district?: string;
-      status?: string;
-    }) => request<Page<User>>(`/admin/users?${query(params)}`),
-    updateUser: (id: string, body: Partial<User>) =>
-      request<User>(`/admin/users/${id}`, json("PATCH", body)),
-    promoteModel: (id: string) =>
-      request<Model>(`/admin/models/${id}/promote`, { method: "POST" }),
-    audit: (params: { from?: string; to?: string; search?: string }) =>
-      request<Page<Audit>>(`/admin/audit-logs?${query(params)}`),
+    updateKnowledge: (id: string, body: Omit<Knowledge, "updated" | "id">) =>
+      request<Knowledge>("/admin/knowledge-base/" + id, json("PUT", body)),
+    users: (params: { page?: number; pageSize?: number } = {}) =>
+      request<Page<User>>("/admin/users?" + query(params)),
+    updateUser: (id: string, body: Partial<Pick<User, "status" | "role">>) =>
+      request<User>("/admin/users/" + id, json("PATCH", body)),
+    audit: (params: { page?: number; pageSize?: number } = {}) =>
+      request<Page<Audit>>("/admin/activity-logs?" + query(params)),
   },
-  health: () => request<HealthResponse>("/health"),
+  health: () => request<HealthResponse>("/health/services"),
 };

@@ -18,12 +18,11 @@ export default defineConfig({
   },
   webServer: {
     command:
-      "npm run dev -- --host localhost --port 5179 --strictPort --bypass-lock",
+      "npm run dev -- --host localhost --mode fixtures --port 5179 --strictPort --bypass-lock",
     url: "http://localhost:5179",
     env: {
-      VITE_EMAILJS_SERVICE_ID: "test-service",
-      VITE_EMAILJS_TEMPLATE_ID: "test-template",
-      VITE_EMAILJS_PUBLIC_KEY: "test-public-key",
+      VITE_API_MODE: "mock",
+      VITE_API_BASE_URL: "http://localhost:5179/api",
     },
     reuseExistingServer: false,
     timeout: 60000,

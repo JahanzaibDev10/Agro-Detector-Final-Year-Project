@@ -1,3 +1,4 @@
+import { commit } from "../../services/workspace";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, Plus, ArrowUpRight, Check, Archive } from "lucide-react";
@@ -14,7 +15,7 @@ import {
   Empty,
   Go,
 } from "../../components/ui";
-import { db, audit } from "../../services/mock";
+import { db, audit } from "../../services/data";
 import { write, uid } from "../../services/storage";
 import { useApp } from "../../contexts/AppContext";
 import { crops, soilClasses, diseaseClasses } from "../../data/seed";
@@ -66,7 +67,7 @@ export default function Knowledge() {
       (status === "All" || status === k.status) &&
       (category === "All" || category === k.category),
   );
-  function setStatusFor(record: KnowledgeType, status: string) {
+  async function setStatusFor(record: KnowledgeType, status: string) {
     if (
       status === "Approved" &&
       (!record.reviewer.trim() || !record.source.trim())
@@ -74,14 +75,19 @@ export default function Knowledge() {
       toast("Add a reviewer and source reference before publishing.");
       return;
     }
-    write(
-      "knowledge",
-      all.map((k) =>
-        k.id === record.id
-          ? { ...k, status, updated: new Date().toISOString() }
-          : k,
-      ),
-    );
+    {
+      if (
+        !(await commit(
+          "knowledge",
+          all.map((k) =>
+            k.id === record.id
+              ? { ...k, status, updated: new Date().toISOString() }
+              : k,
+          ),
+        ))
+      )
+        return;
+    }
     audit(`Knowledge ${status}`, record.title);
     toast("Publication status updated.");
   }
@@ -108,7 +114,7 @@ export default function Knowledge() {
         <Card>
           <form
             className="form-stack"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (
                 form.status === "Approved" &&
@@ -120,12 +126,17 @@ export default function Knowledge() {
                 return;
               }
               const record = { ...form, updated: new Date().toISOString() };
-              write(
-                "knowledge",
-                all.some((k) => k.id === form.id)
-                  ? all.map((k) => (k.id === form.id ? record : k))
-                  : [record, ...all],
-              );
+              {
+                if (
+                  !(await commit(
+                    "knowledge",
+                    all.some((k) => k.id === form.id)
+                      ? all.map((k) => (k.id === form.id ? record : k))
+                      : [record, ...all],
+                  ))
+                )
+                  return;
+              }
               audit("Saved knowledge guidance", form.title);
               toast("Guidance saved.");
               navigate("/admin/knowledge-base");

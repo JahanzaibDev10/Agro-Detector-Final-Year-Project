@@ -1,3 +1,12 @@
+import { MOCK_MODE, ApiError, request } from "../services/api";
+import {
+  refresh,
+  clearWorkspace,
+  refreshAlerts,
+  hydrate,
+  type Account,
+} from "../services/workspace";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   useContext,
@@ -7,11 +16,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { User } from "../types";
-import { authService, db } from "../services/mock";
+import { authService, db } from "../services/data";
 import { read, write } from "../services/storage";
 type App = {
   user: User | null;
-  login: (u: User, remember?: boolean) => void;
+  login: (u: User, remember?: boolean) => Promise<void>;
   logout: () => Promise<void>;
   toast: (s: string) => void;
   theme: string;
@@ -22,11 +31,72 @@ type App = {
 const Context = createContext<App>(null!);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => {
+    if (!MOCK_MODE) return null;
     const id =
       read<string | null>("session", null) ||
       sessionStorage.getItem("agro:session");
     return db.users().find((u) => u.id === id && u.status === "Active") || null;
   });
+  const client = useQueryClient();
+  const [loading, setLoading] = useState(!MOCK_MODE);
+  const [failure, setFailure] = useState("");
+  useEffect(() => {
+    if (MOCK_MODE) return;
+    let live = true;
+    const expire = () => {
+      clearWorkspace();
+      client.clear();
+      setUser(null);
+    };
+    const problem = (e: Event) => setFailure((e as CustomEvent).detail);
+    const account = (e: Event) => setUser((e as CustomEvent).detail);
+    const reload = async () => {
+      try {
+        const u = await refresh();
+        if (live) setUser(u);
+      } catch (err) {
+        if (live && err instanceof ApiError && err.status === 401) expire();
+        else if (
+          live &&
+          /^\/(farmer|admin)\//.test(location.pathname) &&
+          location.pathname !== "/admin/login"
+        )
+          setFailure((err as Error).message);
+      } finally {
+        if (live) setLoading(false);
+      }
+    };
+    reload();
+    window.addEventListener("agro:expired", expire);
+    window.addEventListener("agro:error", problem);
+    window.addEventListener("agro:account", account);
+    return () => {
+      live = false;
+      window.removeEventListener("agro:expired", expire);
+      window.removeEventListener("agro:error", problem);
+      window.removeEventListener("agro:account", account);
+    };
+  }, [client]);
+  useEffect(() => {
+    if (MOCK_MODE || !user) return;
+    const check = async () => {
+      if (document.hidden || !navigator.onLine) return;
+      try {
+        const active = await request<Account>("/auth/me", {}, 0);
+        if (active.id !== user.id || active.role !== user.role)
+          window.location.reload();
+        else if (active.role === "farmer") await refreshAlerts();
+      } catch {
+        // Unauthorized responses dispatch agro:expired. A network outage keeps the tab queue.
+      }
+    };
+    const timer = setInterval(check, 60000);
+    window.addEventListener("focus", check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [user]);
   const [theme, setTheme] = useState(() => read("theme", "light"));
   const [notice, setNotice] = useState("");
   const [online, setOnline] = useState(navigator.onLine);
@@ -54,7 +124,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return () => clearTimeout(timer);
     }
   }, [notice]);
-  const login = (u: User, remember = true) => {
+  const login = async (u: User, remember = true) => {
+    if (!MOCK_MODE) {
+      client.clear();
+      await hydrate(u as Account);
+      setUser(u);
+      setFailure("");
+      return;
+    }
     setUser(u);
     if (remember) {
       sessionStorage.removeItem("agro:session");
@@ -67,10 +144,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     try {
       await authService.logout();
+    } catch {
+      setFailure("Unable to confirm sign out. Reconnect and sign out again.");
     } finally {
+      clearWorkspace();
+      client.clear();
       setUser(null);
-      localStorage.removeItem("agro:session");
-      sessionStorage.removeItem("agro:session");
+      if (MOCK_MODE) {
+        localStorage.removeItem("agro:session");
+        sessionStorage.removeItem("agro:session");
+      }
     }
   };
   return (
@@ -88,11 +171,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     >
       {!online && (
         <div className="offline-banner" role="status">
-          {t("Offline")} · Previous results are available. Up to five image
-          analyses can be queued.
+          {t("Offline")} · Up to five images can wait in this tab until you
+          reconnect.
         </div>
       )}
-      {children}
+      {loading ? (
+        <div className="empty" role="status">
+          Loading account…
+        </div>
+      ) : (
+        children
+      )}
+      {failure && (
+        <div className="toast" role="alert">
+          {failure}
+          <button onClick={() => setFailure("")}>×</button>
+        </div>
+      )}
       {notice && (
         <div className="toast" role="status">
           <span>✓</span>

@@ -215,8 +215,6 @@ const content: Record<string, string> = {
     "موزوں حالات کے لیے موزوں فصل۔ اپنی مٹی اور موسم کے مطابق متبادل دیکھیں۔",
   "These are simulated service statuses. Only the frontend and local mock storage are active. FastAPI, MongoDB, TensorFlow, OpenWeatherMap and Dialogflow are not connected.":
     "خدمات کی یہ حالتیں نمائشی ہیں۔ صرف فرنٹ اینڈ اور مقامی ذخیرہ فعال ہیں۔ فاسٹ اے پی آئی، مونگو ڈی بی، ٹینسر فلو، موسم اور معاون کی خدمات منسلک نہیں۔",
-  "This demonstration changes your password in memory only. After refreshing, use Farmer123! for a farmer or Admin123! for an administrator.":
-    "یہ نمائش پاس ورڈ صرف یادداشت میں تبدیل کرتی ہے۔ صفحہ تازہ کرنے کے بعد کسان کے لیے Farmer123! اور منتظم کے لیے Admin123! استعمال کریں۔",
   "This frontend does not send images to an AI training system. Optional training consent is recorded locally for a future backend. Placeholder images are not locally collected research data.":
     "فرنٹ اینڈ تصاویر اے آئی تربیتی نظام کو نہیں بھیجتا۔ اختیاری رضامندی مستقبل کے نظام کے لیے مقامی طور پر محفوظ ہوتی ہے۔ نمائشی تصاویر مقامی تحقیقی ڈیٹا نہیں۔",
   "Thoughtful feedback is part of good research. Your comments are stored locally and available in the demo administrator portal.":

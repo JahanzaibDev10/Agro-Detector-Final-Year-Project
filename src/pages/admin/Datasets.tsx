@@ -1,3 +1,4 @@
+import { commit } from "../../services/workspace";
 import { useState, useRef } from "react";
 import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
 import {
@@ -28,7 +29,7 @@ import {
   Empty,
 } from "../../components/ui";
 import { Distribution } from "../../components/Charts";
-import { db, audit } from "../../services/mock";
+import { db, audit } from "../../services/data";
 import { write, read, uid } from "../../services/storage";
 import { useApp } from "../../contexts/AppContext";
 import { soilClasses, diseaseClasses } from "../../data/seed";
@@ -43,7 +44,7 @@ export default function Datasets() {
     : pathname.endsWith("/leaf")
       ? "leaf"
       : "All";
-  const { toast } = useApp();
+  const { toast, user } = useApp();
   const navigate = useNavigate();
   const [type, setType] = useState(filterType);
   const [search, setSearch] = useState("");
@@ -175,12 +176,17 @@ export default function Datasets() {
           <Card>
             <form
               className="form-stack"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                write(
-                  "dataset",
-                  all.map((d) => (d.id === edit.id ? edit : d)),
-                );
+                {
+                  if (
+                    !(await commit(
+                      "dataset",
+                      all.map((d) => (d.id === edit.id ? edit : d)),
+                    ))
+                  )
+                    return;
+                }
                 audit("Reviewed dataset image", edit.id);
                 toast("Image metadata and review status saved.");
               }}
@@ -188,7 +194,17 @@ export default function Datasets() {
               <div className="form-grid">
                 {Object.entries(edit)
                   .filter(
-                    ([key]) => !["id", "image", "fingerprint"].includes(key),
+                    ([key]) =>
+                      ![
+                        "id",
+                        "image",
+                        "fingerprint",
+                        "image_bytes",
+                        "width",
+                        "height",
+                        "created_at",
+                        "updated_at",
+                      ].includes(key),
                   )
                   .map(([key, value]) =>
                     ["type", "label", "review", "source"].includes(key) ? (
@@ -306,7 +322,7 @@ export default function Datasets() {
             <h2>Collection details</h2>
             <form
               className="form-stack"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 if (!files.length) {
                   setError("Select at least one valid image.");
@@ -323,7 +339,9 @@ export default function Datasets() {
                   version: "Unversioned",
                 }));
                 try {
-                  write("dataset", [...added, ...all]);
+                  {
+                    if (!(await commit("dataset", [...added, ...all]))) return;
+                  }
                   audit(
                     "Uploaded dataset images",
                     `${added.length} ${meta.type} images · ${meta.source}`,
@@ -401,7 +419,7 @@ export default function Datasets() {
               />
               <Notice>
                 Only declare Local collection for genuine, consented field
-                images. Existing samples are demonstration placeholders.
+                images. Mark sample images as demonstration placeholders.
               </Notice>
               <Button disabled={!files.length || busy}>
                 Save {files.length} images for review <ArrowUpRight size={16} />
@@ -425,7 +443,7 @@ export default function Datasets() {
         }
       />
       <Notice tone="warning">
-        Seed images are demonstration placeholders. Genuine local images:{" "}
+        Genuine local images:{" "}
         {all.filter((d) => d.source === "Local collection").length}. Sample
         photography is never represented as Bahawalpur field collection.
       </Notice>
@@ -447,7 +465,7 @@ export default function Datasets() {
           <h3>
             {all.filter((d) => d.type === "leaf").length} cotton leaf images
           </h3>
-          <p>Four configurable demo classes</p>
+          <p>Four configurable classes</p>
           <Link to="/admin/datasets/leaf" onClick={() => setType("leaf")}>
             Explore leaf dataset ↗
           </Link>
@@ -460,7 +478,7 @@ export default function Datasets() {
             <span />
           </div>
           <p>70% train · 15% validation · 15% test</p>
-          <Badge tone="neutral">ILLUSTRATIVE SPLIT</Badge>
+          <Badge tone="neutral">PROPOSED SPLIT</Badge>
         </Card>
       </div>
       <Card>
@@ -566,7 +584,7 @@ export default function Datasets() {
             />
             <Button
               variant="outline"
-              onClick={() => {
+              onClick={async () => {
                 const valid = all
                   .filter((d) => selected.includes(d.id))
                   .every((d) =>
@@ -580,12 +598,17 @@ export default function Datasets() {
                   );
                   return;
                 }
-                write(
-                  "dataset",
-                  all.map((d) =>
-                    selected.includes(d.id) ? { ...d, label } : d,
-                  ),
-                );
+                {
+                  if (
+                    !(await commit(
+                      "dataset",
+                      all.map((d) =>
+                        selected.includes(d.id) ? { ...d, label } : d,
+                      ),
+                    ))
+                  )
+                    return;
+                }
                 audit(
                   "Bulk labelled images",
                   `${selected.length} images → ${label}`,
@@ -597,19 +620,24 @@ export default function Datasets() {
             </Button>
             <Button
               variant="outline"
-              onClick={() => {
-                write(
-                  "dataset",
-                  all.map((d) =>
-                    selected.includes(d.id)
-                      ? {
-                          ...d,
-                          review: "Approved",
-                          reviewer: "Project Administrator",
-                        }
-                      : d,
-                  ),
-                );
+              onClick={async () => {
+                {
+                  if (
+                    !(await commit(
+                      "dataset",
+                      all.map((d) =>
+                        selected.includes(d.id)
+                          ? {
+                              ...d,
+                              review: "Approved",
+                              reviewer: user!.name,
+                            }
+                          : d,
+                      ),
+                    ))
+                  )
+                    return;
+                }
                 audit("Bulk approved images", `${selected.length} images`);
                 toast("Images approved.");
               }}
@@ -695,12 +723,15 @@ export default function Datasets() {
         <Card>
           <h2>Class distribution</h2>
           <Distribution
-            data={(type === "leaf" ? diseaseClasses : soilClasses).map(
-              (label) => ({
-                name: label,
-                value: all.filter((d) => d.label === label).length,
-              }),
-            )}
+            data={(type === "All"
+              ? [...soilClasses, ...diseaseClasses]
+              : type === "leaf"
+                ? diseaseClasses
+                : soilClasses
+            ).map((label) => ({
+              name: label,
+              value: filtered.filter((d) => d.label === label).length,
+            }))}
           />
         </Card>
         <Card>
@@ -717,10 +748,7 @@ export default function Datasets() {
               </span>
             </div>
           ))}
-          <div className="detail-row">
-            <strong>demo-v1</strong>
-            <span>Initial demonstration placeholders</span>
-          </div>
+
           <h3>Source transparency</h3>
           <p>
             {all.filter((d) => d.source === "Local collection").length} local ·{" "}
@@ -734,13 +762,18 @@ export default function Datasets() {
       <Confirm
         open={deleting}
         title="Delete selected dataset images?"
-        description={`${selected.length} images and their metadata will be removed from this browser. This is recorded in the audit log.`}
+        description={`${selected.length} images will be removed from the active dataset. This is recorded in the audit log.`}
         onClose={() => setDeleting(false)}
-        onConfirm={() => {
-          write(
-            "dataset",
-            all.filter((d) => !selected.includes(d.id)),
-          );
+        onConfirm={async () => {
+          {
+            if (
+              !(await commit(
+                "dataset",
+                all.filter((d) => !selected.includes(d.id)),
+              ))
+            )
+              return;
+          }
           audit("Deleted dataset images", `${selected.length} images`);
           setSelected([]);
           toast("Dataset images deleted.");
@@ -753,7 +786,7 @@ export default function Datasets() {
       >
         <form
           className="form-stack"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             const versions = read<
               {
@@ -770,23 +803,33 @@ export default function Datasets() {
             const snapshot = selected.length
               ? all.filter((d) => selected.includes(d.id))
               : all;
-            write("dataset-versions", [
-              {
-                name: versionName,
-                date: new Date().toISOString(),
-                count: snapshot.length,
-                images: snapshot,
-              },
-              ...versions,
-            ]);
-            write(
-              "dataset",
-              all.map((d) =>
-                snapshot.some((s) => s.id === d.id)
-                  ? { ...d, version: versionName }
-                  : d,
-              ),
-            );
+            {
+              if (
+                !(await commit("dataset-versions", [
+                  {
+                    name: versionName,
+                    date: new Date().toISOString(),
+                    count: snapshot.length,
+                    images: snapshot,
+                  },
+                  ...versions,
+                ]))
+              )
+                return;
+            }
+            {
+              if (
+                !(await commit(
+                  "dataset",
+                  all.map((d) =>
+                    snapshot.some((s) => s.id === d.id)
+                      ? { ...d, version: versionName }
+                      : d,
+                  ),
+                ))
+              )
+                return;
+            }
             audit("Created dataset version", versionName);
             setVersionModal(false);
             toast("Dataset version snapshot saved.");

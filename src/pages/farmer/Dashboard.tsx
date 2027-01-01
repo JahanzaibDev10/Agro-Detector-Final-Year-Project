@@ -1,3 +1,4 @@
+import { MOCK_MODE } from "../../services/api";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -19,7 +20,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useApp } from "../../contexts/AppContext";
-import { db, demoRecords } from "../../services/mock";
+import { db, demoRecords } from "../../services/data";
 import { photos } from "../../data/seed";
 import {
   PageTitle,
@@ -36,7 +37,7 @@ export default function Dashboard() {
   const { t } = useTranslation();
   const farm = db.farm(user!.id);
   const actual = db.history().filter((r) => r.owner === user!.id);
-  const history = actual.length ? actual : demoRecords(user!.id);
+  const history = !MOCK_MODE || actual.length ? actual : demoRecords(user!.id);
   const completion = Math.round(
     ([
       farm.name,
@@ -58,7 +59,7 @@ export default function Dashboard() {
         action={
           <div className="heading-actions">
             <span className="date-label">
-              <CalendarDays size={15} /> Monday, 28 December 2026
+              <CalendarDays size={15} /> {new Date().toLocaleDateString()}
             </span>
             <Go to="/farmer/soil-analysis">
               <ScanLine size={16} />
@@ -104,7 +105,10 @@ export default function Dashboard() {
               <div>
                 <small>SEASON</small>
                 <strong>
-                  Rabi <span>2026–27</span>
+                  {[3, 4, 5, 6, 7, 8].includes(new Date().getMonth())
+                    ? "Kharif"
+                    : "Rabi"}{" "}
+                  <span>{new Date().getFullYear()}</span>
                 </strong>
               </div>
             </div>
@@ -129,58 +133,70 @@ export default function Dashboard() {
               <ArrowUpRight size={19} />
             </Link>
           </div>
-          <div className="weather-location">
-            <MapPin size={12} />
-            {farm.district}, PK <Badge tone="neutral">DEMO</Badge>
-          </div>
-          <div className="weather-main">
-            <div>
-              <span className="weather-temp">
-                26<sup>°</sup>
-              </span>
-              <p>
-                {t("Partly cloudy")}
-                <span>Feels like 28°</span>
-              </p>
-            </div>
-            <div className="weather-art">
-              <Sun />
-              <CloudSun />
-            </div>
-          </div>
-          <div className="weather-metrics">
-            <div>
-              <Droplets size={15} />
-              <strong>
-                64<small>%</small>
-              </strong>
-              <span>{t("Humidity")}</span>
-            </div>
-            <div>
-              <Wind size={15} />
-              <strong>
-                12<small>km/h</small>
-              </strong>
-              <span>{t("Wind")}</span>
-            </div>
-            <div>
-              <CloudSun size={15} />
-              <strong>
-                10<small>%</small>
-              </strong>
-              <span>Rain chance</span>
-            </div>
-          </div>
-          <div className="weather-advice">
-            <span>
-              <Sun size={16} />
-            </span>
-            <p>
-              A clear window for fieldwork.
-              <br />
-              <strong>Check soil moisture before watering.</strong>
-            </p>
-          </div>
+          {!MOCK_MODE ? (
+            <>
+              <h2>{farm.district}</h2>
+              <CloudSun size={48} />
+              <p>OpenWeatherMap · Not Connected</p>
+              <Link to="/farmer/weather">Weather details</Link>
+            </>
+          ) : (
+            <>
+              {" "}
+              <div className="weather-location">
+                <MapPin size={12} />
+                {farm.district}, PK <Badge tone="neutral">DEMO</Badge>
+              </div>
+              <div className="weather-main">
+                <div>
+                  <span className="weather-temp">
+                    26<sup>°</sup>
+                  </span>
+                  <p>
+                    {t("Partly cloudy")}
+                    <span>Feels like 28°</span>
+                  </p>
+                </div>
+                <div className="weather-art">
+                  <Sun />
+                  <CloudSun />
+                </div>
+              </div>
+              <div className="weather-metrics">
+                <div>
+                  <Droplets size={15} />
+                  <strong>
+                    64<small>%</small>
+                  </strong>
+                  <span>{t("Humidity")}</span>
+                </div>
+                <div>
+                  <Wind size={15} />
+                  <strong>
+                    12<small>km/h</small>
+                  </strong>
+                  <span>{t("Wind")}</span>
+                </div>
+                <div>
+                  <CloudSun size={15} />
+                  <strong>
+                    10<small>%</small>
+                  </strong>
+                  <span>Rain chance</span>
+                </div>
+              </div>
+              <div className="weather-advice">
+                <span>
+                  <Sun size={16} />
+                </span>
+                <p>
+                  A clear window for fieldwork.
+                  <br />
+                  <strong>Check soil moisture before watering.</strong>
+                </p>
+              </div>
+            </>
+          )}
         </Card>
       </div>
       <div className="stats-grid">
@@ -266,7 +282,7 @@ export default function Dashboard() {
         <Card className="activity-card">
           <SectionTitle
             title="Your activity"
-            action={<Badge tone="neutral">ILLUSTRATIVE · THIS WEEK</Badge>}
+            action={<Badge tone="neutral">LAST 7 DAYS</Badge>}
           />
           <div className="chart-summary">
             <strong>
@@ -283,36 +299,58 @@ export default function Dashboard() {
         </Card>
         <Card className="alerts-widget">
           <SectionTitle title="Field alerts" to="/farmer/alerts" />
-          <div className="alert-item">
-            <span className="alert-icon amber">
-              <Sun size={18} />
-            </span>
-            <div>
-              <div>
-                <strong>Keep an eye on the heat</strong>
-                <Badge tone="amber">Advisory</Badge>
+          {!MOCK_MODE ? (
+            <>
+              {db
+                .alerts(user!.id)
+                .filter((a) => !a.muted)
+                .slice(0, 2)
+                .map((a) => (
+                  <div key={a.id} className="alert-item">
+                    <div>
+                      <strong>{a.title}</strong>
+                      <p>{a.action}</p>
+                    </div>
+                  </div>
+                ))}
+              {!db.alerts(user!.id).length && <p>No alerts yet.</p>}
+            </>
+          ) : (
+            <>
+              {" "}
+              <div className="alert-item">
+                <span className="alert-icon amber">
+                  <Sun size={18} />
+                </span>
+                <div>
+                  <div>
+                    <strong>Keep an eye on the heat</strong>
+                    <Badge tone="amber">Advisory</Badge>
+                  </div>
+                  <p>
+                    Check your crop for moisture stress before the warmest part
+                    of the day.
+                  </p>
+                  <small>Simulated weather advisory · 2 hours ago</small>
+                </div>
               </div>
-              <p>
-                Check your crop for moisture stress before the warmest part of
-                the day.
-              </p>
-              <small>Simulated weather advisory · 2 hours ago</small>
-            </div>
-          </div>
-          <div className="alert-item">
-            <span className="alert-icon green">
-              <Droplets size={18} />
-            </span>
-            <div>
-              <div>
-                <strong>A little moisture check</strong>
+              <div className="alert-item">
+                <span className="alert-icon green">
+                  <Droplets size={18} />
+                </span>
+                <div>
+                  <div>
+                    <strong>A little moisture check</strong>
+                  </div>
+                  <p>
+                    Review your field conditions before the next irrigation
+                    window.
+                  </p>
+                  <small>Simulated reminder · 4 hours ago</small>
+                </div>
               </div>
-              <p>
-                Review your field conditions before the next irrigation window.
-              </p>
-              <small>Simulated reminder · 4 hours ago</small>
-            </div>
-          </div>
+            </>
+          )}
           <Link className="subtle-link" to="/farmer/irrigation">
             Review your irrigation plan <ArrowRight size={15} />
           </Link>
@@ -323,7 +361,7 @@ export default function Dashboard() {
           <SectionTitle title="Recent analyses" to="/farmer/history" />
           {!actual.length && (
             <div className="sample-caption">
-              SAMPLE PREVIEW · Your own analyses will appear here.
+              Your uploaded records will appear here.
             </div>
           )}
           <div className="table-scroll">
@@ -359,9 +397,9 @@ export default function Dashboard() {
                       </div>
                     </td>
                     <td>
-                      <Badge>{t(r.prediction)}</Badge>
+                      <Badge>{t(r.prediction || "Awaiting inference")}</Badge>
                     </td>
-                    <td>{r.confidence}%</td>
+                    <td>{r.confidence == null ? "—" : r.confidence + "%"}</td>
                     <td className="muted">
                       {new Date(r.date).toLocaleDateString("en-GB", {
                         day: "2-digit",
@@ -370,7 +408,7 @@ export default function Dashboard() {
                     </td>
                     <td>
                       <Link
-                        aria-label={`Open ${r.prediction} analysis`}
+                        aria-label={`Open ${r.prediction || r.type} analysis`}
                         to={
                           r.saved
                             ? `/farmer/history/${r.id}`
@@ -441,8 +479,8 @@ export default function Dashboard() {
       <div className="dashboard-note">
         <ShieldIcon />
         <span>
-          You’re exploring an FYP demonstration. AI results, forecasts and
-          insights are simulated. Always consult a local agricultural expert.
+          CNN, weather and chatbot services are not connected. Always consult a
+          local agricultural expert.
         </span>
       </div>
     </>

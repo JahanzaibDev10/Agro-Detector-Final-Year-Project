@@ -1,3 +1,6 @@
+import { MOCK_MODE, request } from "../../services/api";
+import { commit, updateAccount, json, refresh } from "../../services/workspace";
+import { Access } from "./Operations";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowUpRight, ShieldCheck, UserRound, Download } from "lucide-react";
@@ -13,7 +16,7 @@ import {
   Empty,
   Go,
 } from "../../components/ui";
-import { db, audit } from "../../services/mock";
+import { db, audit } from "../../services/data";
 import { write } from "../../services/storage";
 import { useApp } from "../../contexts/AppContext";
 import { downloadCSV } from "../../utils/files";
@@ -29,13 +32,13 @@ export function setUserStatus(id: string, status: "Active" | "Suspended") {
 }
 export default function UsersPage() {
   const { id } = useParams();
-  const { toast } = useApp();
+  const { toast, user } = useApp();
   const [search, setSearch] = useState("");
   const [district, setDistrict] = useState("All");
   const [status, setStatus] = useState("All");
   const [page, setPage] = useState(1);
   const [target, setTarget] = useState("");
-  const all = db.users().filter((u) => u.role === "farmer");
+  const all = db.users().filter((u) => !MOCK_MODE || u.role === "farmer");
   const filtered = all.filter(
     (u) =>
       `${u.name} ${u.email} ${u.mobile}`
@@ -83,11 +86,12 @@ export default function UsersPage() {
                 .map(([k, v]) => (
                   <div className="detail-row" key={k}>
                     <span>{k}</span>
-                    <strong>{v}</strong>
+                    <strong>{String(v)}</strong>
                   </div>
                 ))}
               <div className="button-row">
                 <Button
+                  disabled={selected.id === user?.id}
                   variant={selected.status === "Active" ? "danger" : "primary"}
                   onClick={() => setTarget(selected.id)}
                 >
@@ -100,6 +104,7 @@ export default function UsersPage() {
                 </Go>
               </div>
             </Card>
+            {!MOCK_MODE && <Access target={selected} />}
             <Card>
               <h2>Account activity</h2>
               <p>
@@ -109,12 +114,7 @@ export default function UsersPage() {
                 Feedback submitted:{" "}
                 {db.feedback().filter((f) => f.owner === id).length}
               </p>
-              <p>No passwords or password hashes are stored or exposed.</p>
-              <h3>Farm summary</h3>
-              <p>
-                {db.farm(id!).district} · {db.farm(id!).acres} acres ·{" "}
-                {db.farm(id!).crop}
-              </p>
+              <p>Only account metadata is displayed.</p>
             </Card>
           </div>
         ) : (
@@ -186,7 +186,7 @@ export default function UsersPage() {
                     <td>{u.mobile}</td>
                     <td>{u.district}</td>
                     <td>{new Date(u.created).toLocaleDateString()}</td>
-                    <td>Farmer</td>
+                    <td>{u.role === "admin" ? "Administrator" : "Farmer"}</td>
                     <td>
                       <Badge tone={u.status === "Active" ? "green" : "amber"}>
                         {u.status}
@@ -201,7 +201,11 @@ export default function UsersPage() {
                         >
                           <ArrowUpRight size={18} />
                         </Link>
-                        <Button variant="ghost" onClick={() => setTarget(u.id)}>
+                        <Button
+                          variant="ghost"
+                          disabled={u.id === user?.id}
+                          onClick={() => setTarget(u.id)}
+                        >
                           {u.status === "Active" ? "Suspend" : "Activate"}
                         </Button>
                       </div>
@@ -223,14 +227,31 @@ export default function UsersPage() {
       <Confirm
         open={!!target}
         title={`${change?.status === "Active" ? "Suspend" : "Activate"} farmer account?`}
-        description={`${change?.name}'s account status will change in the local demonstration. This action is recorded in the audit log.`}
+        description={`${change?.name}'s account status will change. This action is recorded in the audit log.`}
         onClose={() => setTarget("")}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (change) {
-            setUserStatus(
-              change.id,
-              change.status === "Active" ? "Suspended" : "Active",
-            );
+            if (!MOCK_MODE) {
+              if (
+                !(await commit(
+                  "users",
+                  db.users().map((u) =>
+                    u.id === change.id
+                      ? {
+                          ...u,
+                          status:
+                            u.status === "Active" ? "Suspended" : "Active",
+                        }
+                      : u,
+                  ),
+                ))
+              )
+                return;
+            } else
+              setUserStatus(
+                change.id,
+                change.status === "Active" ? "Suspended" : "Active",
+              );
             toast("Farmer status updated and audit event recorded.");
           }
         }}

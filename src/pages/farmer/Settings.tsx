@@ -1,3 +1,6 @@
+import { PublishedGuidance } from "../../components/Guidance";
+import { MOCK_MODE, request } from "../../services/api";
+import { commit, updateAccount, json, refresh } from "../../services/workspace";
 import { useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -23,7 +26,7 @@ import {
   Badge,
 } from "../../components/ui";
 import { useApp } from "../../contexts/AppContext";
-import { db, audit, authService } from "../../services/mock";
+import { db, audit, authService } from "../../services/data";
 import { read, write, uid, delay } from "../../services/storage";
 import { passwordSchema } from "../auth/AuthPage";
 import { FAQ } from "../public/PublicPages";
@@ -54,21 +57,28 @@ export function Feedback() {
                 return;
               }
               setBusy(true);
-              await delay();
-              write("feedback", [
-                {
-                  id: uid(),
-                  owner: user!.id,
-                  name: user!.name,
-                  rating,
-                  content,
-                  type,
-                  analysis,
-                  status: "Pending",
-                  date: new Date().toISOString(),
-                },
-                ...db.feedback(),
-              ]);
+              if (MOCK_MODE) await delay();
+              {
+                if (
+                  !(await commit("feedback", [
+                    {
+                      id: uid(),
+                      owner: user!.id,
+                      name: user!.name,
+                      rating,
+                      content,
+                      type,
+                      analysis,
+                      status: "Pending",
+                      date: new Date().toISOString(),
+                    },
+                    ...db.feedback(),
+                  ]))
+                ) {
+                  setBusy(false);
+                  return;
+                }
+              }
               setBusy(false);
               setContent("");
               setRating(0);
@@ -133,7 +143,7 @@ export function Feedback() {
           </h2>
           <p>
             Thoughtful feedback is part of good research. Your comments are
-            stored locally and available in the demo administrator portal.
+            available to administrators for review.
           </p>
           <Badge>F26CS070 · UNIVERSITY OF CENTRAL PUNJAB</Badge>
         </Card>
@@ -165,15 +175,20 @@ export function Settings() {
   const [name, setName] = useState(user!.name);
   const [email, setEmail] = useState(user!.email);
   const [mobile, setMobile] = useState(user!.mobile);
+  const [accountPassword, setAccountPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
-  const toggle = (key: keyof typeof prefs, v: boolean) => {
+  const toggle = async (key: keyof typeof prefs, v: boolean) => {
     const next = { ...prefs, [key]: v };
+
+    {
+      if (!(await commit(`prefs:${user!.id}`, next))) return;
+    }
     setPrefs(next);
-    write(`prefs:${user!.id}`, next);
     toast("Preference saved.");
   };
   return (
@@ -189,12 +204,44 @@ export function Settings() {
         <div>
           <Card>
             <h2>Account information</h2>
+            {!MOCK_MODE && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      await request("/auth/request-verification", json("POST"));
+                      toast("Check your email.");
+                    } catch (e) {
+                      toast((e as Error).message);
+                    }
+                  }}
+                >
+                  Verify email
+                </Button>
+              </>
+            )}
             <form
               className="form-stack"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 if (!/^(?:\+92|0092|0)3\d{9}$/.test(mobile)) {
                   toast("Please enter a valid Pakistani mobile number.");
+                  return;
+                }
+                if (!MOCK_MODE) {
+                  try {
+                    await updateAccount({
+                      name,
+                      email,
+                      mobile,
+                      current_password: accountPassword,
+                    });
+                    setAccountPassword("");
+                    toast("Account details saved.");
+                  } catch (error) {
+                    toast((error as Error).message);
+                  }
                   return;
                 }
                 write(
@@ -229,6 +276,17 @@ export function Settings() {
                 required
                 onChange={(e) => setMobile(e.target.value)}
               />
+              {!MOCK_MODE &&
+                (email !== user!.email || mobile !== user!.mobile) && (
+                  <Field
+                    label="Confirm current password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={accountPassword}
+                    onChange={(e) => setAccountPassword(e.target.value)}
+                  />
+                )}
               <Button>
                 <Save size={16} />
                 Save changes
@@ -237,9 +295,18 @@ export function Settings() {
           </Card>
           <Card>
             <h2>Change password</h2>
+            {!MOCK_MODE && (
+              <Field
+                label="Current password"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+            )}
             <form
               className="form-stack"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 const result = passwordSchema.safeParse(password);
                 if (!result.success) {
@@ -251,6 +318,22 @@ export function Settings() {
                   return;
                 }
                 setPasswordError("");
+                if (!MOCK_MODE) {
+                  try {
+                    await authService.changePassword(
+                      user!.id,
+                      password,
+                      currentPassword,
+                    );
+                    setPassword("");
+                    setConfirm("");
+                    setCurrentPassword("");
+                    toast("Password changed.");
+                  } catch (e) {
+                    setPasswordError((e as Error).message);
+                  }
+                  return;
+                }
                 authService
                   .changePassword(user!.id, password)
                   .then(() =>
@@ -262,11 +345,11 @@ export function Settings() {
                 setConfirm("");
               }}
             >
-              <Notice>
-                This demonstration changes your password in memory only. After
-                refreshing, use Farmer123! for a farmer or Admin123! for an
-                administrator.
-              </Notice>
+              {MOCK_MODE && (
+                <Notice>
+                  This test password change lasts until the next reload.
+                </Notice>
+              )}
               <Field
                 label="New password"
                 type="password"
@@ -283,7 +366,9 @@ export function Settings() {
                 error={passwordError}
               />
               <Button variant="outline">
-                Change password for this session
+                {MOCK_MODE
+                  ? "Change password for this session"
+                  : "Change password"}
               </Button>
             </form>
           </Card>
@@ -292,14 +377,19 @@ export function Settings() {
               <h2>System configuration</h2>
               <form
                 className="form-stack"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  write(
-                    "config",
-                    Object.fromEntries(new FormData(e.currentTarget)),
-                  );
+                  {
+                    if (
+                      !(await commit(
+                        "config",
+                        Object.fromEntries(new FormData(e.currentTarget)),
+                      ))
+                    )
+                      return;
+                  }
                   audit("Updated system configuration", "Settings");
-                  toast("Mock system configuration saved.");
+                  toast("System configuration saved.");
                 }}
               >
                 <Field
@@ -313,8 +403,8 @@ export function Settings() {
                 />
                 <Select
                   label="Environment"
-                  options={["Demonstration"]}
-                  value="Demonstration"
+                  options={[MOCK_MODE ? "Demonstration" : "FastAPI"]}
+                  value={MOCK_MODE ? "Demonstration" : "FastAPI"}
                   onChange={() => {}}
                 />
                 <Field
@@ -322,7 +412,7 @@ export function Settings() {
                   name="notice"
                   defaultValue={
                     read<Record<string, string>>("config", {}).notice ||
-                    "Academic demonstration · F26CS070"
+                    "Agro-Detector · F26CS070"
                   }
                 />
                 <Button>Save configuration</Button>
@@ -363,12 +453,12 @@ export function Settings() {
                 [
                   "analysis",
                   "Analysis notifications",
-                  "Reminders when demo results are ready",
+                  "Reminders when results are ready",
                 ],
                 [
                   "email",
                   "Email notifications",
-                  "Preference only; no email service connected",
+                  "Preference for future automatic notifications",
                 ],
                 [
                   "training",
@@ -394,8 +484,8 @@ export function Settings() {
           <Card>
             <h2>Account & data</h2>
             <p>
-              Deleting your demonstration account removes your local analyses,
-              farm details, conversations and feedback.
+              Deactivation ends your sessions and retains your records for
+              review.
             </p>
             <div className="button-row">
               <Button
@@ -407,19 +497,31 @@ export function Settings() {
               >
                 Logout
               </Button>
-              <Button variant="danger" onClick={() => setDeleting(true)}>
-                Delete account
-              </Button>
+              {(!admin || MOCK_MODE) && (
+                <Button variant="danger" onClick={() => setDeleting(true)}>
+                  Deactivate account
+                </Button>
+              )}
             </div>
           </Card>
         </div>
       </div>
       <Confirm
         open={deleting}
-        title="Delete your demonstration account?"
-        description="This permanently removes your account and associated personal demo records from this browser. Download reports before continuing."
+        title="Deactivate your account?"
+        description="Your account will be disabled. Download reports before continuing."
         onClose={() => setDeleting(false)}
         onConfirm={async () => {
+          if (!MOCK_MODE) {
+            try {
+              await request("/users/me", json("DELETE"));
+              await logout();
+              navigate("/");
+            } catch (e) {
+              toast((e as Error).message);
+            }
+            return;
+          }
           for (const key of [
             "history",
             "conversations",
@@ -457,10 +559,7 @@ export function FarmerHelp() {
         <Card>
           <BookOpen />
           <h3>Your first analysis</h3>
-          <p>
-            Choose a clear photograph, review the preview and explore a
-            simulated result.
-          </p>
+          <p>Choose a clear photograph and save it for review.</p>
           <Go outline to="/farmer/soil-analysis">
             Start an analysis
           </Go>
@@ -469,8 +568,8 @@ export function FarmerHelp() {
           <MessageSquare />
           <h3>A question about farming?</h3>
           <p>
-            Explore mock agricultural guidance with Agro Assistant in English or
-            Urdu.
+            Save your questions in English or Urdu. Automated replies are
+            unavailable.
           </p>
           <Go outline to="/farmer/chatbot">
             Ask Agro Assistant
@@ -479,15 +578,13 @@ export function FarmerHelp() {
         <Card>
           <Mail />
           <h3>Contact our project team</h3>
-          <p>
-            Report an issue or send your thoughts to the local demonstration
-            inbox.
-          </p>
+          <p>Report an issue or send your thoughts to the project team.</p>
           <Go outline to="/contact">
             Contact the team
           </Go>
         </Card>
       </div>
+      {!MOCK_MODE && <PublishedGuidance />}
       <Card>
         <h2>Frequently asked questions</h2>
         <FAQ />

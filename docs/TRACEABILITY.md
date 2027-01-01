@@ -1,3 +1,5 @@
+> Historical prototype record. See [current integration and results](IMPLEMENTATION.md) for the FastAPI and Atlas implementation.
+
 # User story traceability
 
 All implementations below are local frontend demonstrations. Real API/model integration and production authorization are future backend work. See [requirements](../REQUIREMENTS.md) and [verification](./VERIFICATION.md) for current verification status.

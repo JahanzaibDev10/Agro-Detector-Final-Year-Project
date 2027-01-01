@@ -1,3 +1,5 @@
+import { db } from "../services/data";
+import { MOCK_MODE } from "../services/api";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -102,12 +104,33 @@ export function TrendChart({
   bar?: boolean;
 }) {
   const { t } = useTranslation();
+  const activity = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date();
+    day.setDate(day.getDate() - 6 + i);
+    const same = (date: string) =>
+      new Date(date).toDateString() === day.toDateString();
+    const records = db.history().filter((row) => same(row.date));
+    return {
+      day: day.toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+      }),
+      soil: bar
+        ? db.users().filter((u) => same(u.created)).length
+        : records.filter((row) => row.type === "soil").length,
+      leaf: records.filter((row) => row.type === "leaf").length,
+    };
+  });
   const Chart = bar ? BarChart : AreaChart;
   return (
     <div className="chart">
       <ResponsiveContainer width="100%" height="100%">
         <Chart
-          data={trend.map((row) => ({ ...row, day: t(row.day) }))}
+          data={
+            MOCK_MODE
+              ? trend.map((row) => ({ ...row, day: t(row.day) }))
+              : activity
+          }
           margin={{ top: 10, right: 12, left: -26, bottom: 0 }}
         >
           <defs>
@@ -143,7 +166,7 @@ export function TrendChart({
           {bar ? (
             <Bar
               dataKey={weather ? "rain" : "soil"}
-              name={t(weather ? "Rain probability (%)" : "Soil analyses")}
+              name={t(weather ? "Rain probability (%)" : "Registrations")}
               fill="#a9ca8b"
               radius={[5, 5, 0, 0]}
             />
@@ -174,15 +197,27 @@ export function TrendChart({
   );
 }
 export function Distribution({
-  data = [
-    { name: "Loamy", value: 48 },
-    { name: "Sandy", value: 32 },
-    { name: "Clay", value: 20 },
-  ],
+  kind = "soil",
+  data = MOCK_MODE
+    ? [
+        { name: "Loamy", value: 48 },
+        { name: "Sandy", value: 32 },
+        { name: "Clay", value: 20 },
+      ]
+    : undefined,
 }: {
+  kind?: "soil" | "leaf";
   data?: { name: string; value: number }[];
 }) {
   const { t } = useTranslation();
+  if (!data) {
+    const counts = new Map<string, number>();
+    for (const r of db.history())
+      if (r.type === kind && r.prediction)
+        counts.set(r.prediction, (counts.get(r.prediction) || 0) + 1);
+    data = Array.from(counts, ([name, value]) => ({ name, value }));
+    if (!data.length) return <p>No classified records yet.</p>;
+  }
   return (
     <div className="chart small">
       <ResponsiveContainer width="100%" height="100%">

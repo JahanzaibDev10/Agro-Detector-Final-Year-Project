@@ -66,7 +66,7 @@ export default function ImageUploader({
             </Button>
           </div>
           <span className="preview-label">
-            Compressed locally · Ready to analyze
+            Compressed locally · Ready to upload
           </span>
         </div>
       ) : (

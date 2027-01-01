@@ -1,15 +1,55 @@
 const translations: Record<string, string> = {
+  "The team can read it in the dashboard.":
+    "ٹیم ڈیش بورڈ میں آپ کی درخواست دیکھ سکتی ہے۔",
+  "The email service accepted the notification.":
+    "ای میل سروس نے اطلاع قبول کر لی ہے۔",
+  "Email notifications are not configured.":
+    "ای میل کی اطلاعات ترتیب نہیں دی گئیں۔",
+  "Email notification failed.": "ای میل کی اطلاع نہیں بھیجی جا سکی۔",
+  "Email status pending.": "ای میل کی تصدیق باقی ہے۔",
+  "Cotton disease reference": "کپاس کی بیماریوں کی معلومات",
+  "Reference source ↗": "ماخذ ↗",
+  "Reviewed guidance": "نظرثانی شدہ رہنمائی",
+  "Save image": "تصویر محفوظ کریں",
+  "Save manual classification": "اپنا انتخاب محفوظ کریں",
+  "Manual soil selection saved.": "مٹی کا انتخاب محفوظ ہو گیا۔",
+  "Service not connected.": "سروس منسلک نہیں ہے۔",
+  "Confirm current password": "موجودہ پاس ورڈ کی تصدیق کریں",
+  "Send reset link": "پاس ورڈ بدلنے کا لنک بھیجیں",
+  "Account created.": "اکاؤنٹ بن گیا۔",
+  "Current password": "موجودہ پاس ورڈ",
+  "No records yet.": "ابھی کوئی ریکارڈ نہیں ہے۔",
+  "Database totals": "ڈیٹا بیس کے اعداد و شمار",
+  "Awaiting review": "جائزے کا انتظار ہے",
+  Disconnected: "رابطہ منقطع ہے",
+  Connected: "منسلک ہے",
+  "Detection history": "تجزیوں کی تاریخ",
+  Detections: "تجزیوں کا ریکارڈ",
+  "Contact messages": "رابطے کے پیغامات",
+  "Service unavailable": "سروس دستیاب نہیں ہے",
+  "Configuration required": "ترتیبات درکار ہیں",
+  "Not Connected": "منسلک نہیں ہے",
+  "Awaiting inference": "تجزیے کا انتظار ہے",
+  "The team can read it in the dashboard. Email delivery was not confirmed.":
+    "ٹیم اسے ڈیش بورڈ میں پڑھ سکتی ہے۔ ای میل کی وصولی کی تصدیق نہیں ہوئی۔",
+  "Application saved.": "درخواست محفوظ ہو گئی۔",
   "Phone number": "فون نمبر",
   "Sending…": "بھیجا جا رہا ہے…",
   "Your message has been sent.": "آپ کا پیغام بھیج دیا گیا ہے۔",
-  "Send your contact details and message to our project team.": "اپنی رابطے کی تفصیلات اور پیغام ہماری ٹیم کو بھیجیں۔",
+  "Send your contact details and message to our project team.":
+    "اپنی رابطے کی تفصیلات اور پیغام ہماری ٹیم کو بھیجیں۔",
   "Submit Application": "درخواست جمع کرائیں",
   "Unable to submit this form.": "یہ فارم جمع نہیں ہو سکا۔",
-  "Enter your name, a subject and a message of at least 10 characters.": "اپنا نام، موضوع اور کم از کم دس حروف کا پیغام درج کریں۔",
-  "Enter a phone number with 7 to 15 digits.": "سات سے پندرہ ہندسوں کا فون نمبر درج کریں۔",
-  "Email service is unavailable. Please try again later.": "ای میل سروس دستیاب نہیں۔ بعد میں دوبارہ کوشش کریں۔",
-  "Please wait before sending another message.": "دوسرا پیغام بھیجنے سے پہلے کچھ دیر انتظار کریں۔",
-  "Your message could not be sent. Please try again.": "پیغام نہیں بھیجا جا سکا۔ دوبارہ کوشش کریں۔",
+  "Enter your name, a subject and a message of at least 10 characters.":
+    "اپنا نام، موضوع اور کم از کم دس حروف کا پیغام درج کریں۔",
+  "Enter a phone number with 7 to 15 digits.":
+    "سات سے پندرہ ہندسوں کا فون نمبر درج کریں۔",
+  "Email service is unavailable. Please try again later.":
+    "ای میل سروس دستیاب نہیں۔ بعد میں دوبارہ کوشش کریں۔",
+  "Please wait before sending another message.":
+    "دوسرا پیغام بھیجنے سے پہلے کچھ دیر انتظار کریں۔",
+  "Your message could not be sent. Please try again.":
+    "پیغام نہیں بھیجا جا سکا۔ دوبارہ کوشش کریں۔",
   "Email or mobile number": "ای میل یا موبائل نمبر",
   Farmer: "کسان",
   Administrator: "منتظم",

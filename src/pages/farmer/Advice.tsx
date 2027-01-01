@@ -1,3 +1,5 @@
+import { MOCK_MODE, request } from "../../services/api";
+import { commit, updateAccount, json, refresh } from "../../services/workspace";
 import { useState } from "react";
 import { useLocation, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -22,7 +24,7 @@ import {
   Go,
 } from "../../components/ui";
 import { useApp } from "../../contexts/AppContext";
-import { db, saveRecommendation } from "../../services/mock";
+import { db, saveRecommendation } from "../../services/data";
 import { crops, soilClasses, photos } from "../../data/seed";
 import { delay } from "../../services/storage";
 import { downloadReport } from "../../utils/files";
@@ -39,7 +41,7 @@ export default function Advice() {
   const { t, i18n } = useTranslation();
   const farm = db.farm(user!.id);
   const [form, setForm] = useState({
-    crop: farm.crop,
+    crop: farm.crop || crops[0],
     soil: "Loamy",
     district: farm.district,
     season: "Rabi",
@@ -58,7 +60,7 @@ export default function Advice() {
   };
   const latest = db
     .history()
-    .find((r) => r.owner === user!.id && r.type === "soil");
+    .find((r) => r.owner === user!.id && r.type === "soil" && !!r.prediction);
   const ranked = (
     form.season === "Rabi"
       ? ["Wheat", "Maize", "Sugarcane"]
@@ -67,7 +69,7 @@ export default function Advice() {
         : ["Cotton", "Maize", "Sugarcane"]
   ).map((name, i) => ({
     name,
-    score: 94 - i * 7,
+
     image:
       name === "Wheat"
         ? photos.wheat
@@ -83,7 +85,7 @@ export default function Advice() {
     ? ranked
         .map(
           (r) =>
-            `${r.name}: ${r.score}% illustrative suitability for ${form.soil} soil in ${form.season}.`,
+            `${r.name}: seasonal option for ${form.soil} soil in ${form.season}.`,
         )
         .join("\n")
     : fertilizer
@@ -95,7 +97,7 @@ export default function Advice() {
         ? ranked
             .map(
               (r) =>
-                `${t(r.name)}: ${r.score}% مثالی موزونیت، ${t(form.soil)} مٹی اور ${t(form.season)} کے لیے۔`,
+                `${t(r.name)}:  ${t(form.soil)} مٹی اور ${t(form.season)} کے لیے۔`,
             )
             .join("\n")
         : fertilizer
@@ -130,7 +132,7 @@ export default function Advice() {
             onSubmit={async (e) => {
               e.preventDefault();
               setBusy(true);
-              await delay(650);
+              if (MOCK_MODE) await delay(650);
               setBusy(false);
               setReady(true);
             }}
@@ -154,7 +156,7 @@ export default function Advice() {
                 type="button"
                 variant="ghost"
                 disabled={!latest}
-                onClick={() => latest && update("soil", latest.prediction)}
+                onClick={() => latest?.prediction && update("soil", latest.prediction)}
               >
                 ↳{" "}
                 {latest
@@ -266,7 +268,7 @@ export default function Advice() {
               </h2>
               <p>
                 Complete the details to explore practical, clearly labelled
-                demonstration guidance for your farm.
+                rule-based guidance for your farm.
               </p>
               <div className="advice-empty-line" />
               <small>
@@ -291,8 +293,7 @@ export default function Advice() {
                         <Badge>#{i + 1} RECOMMENDED · ILLUSTRATIVE</Badge>
                         <h2>{t(crop.name)}</h2>
                         <p>
-                          {crop.score}% illustrative suitability · {form.season}{" "}
-                          · {t(form.soil)} soil
+                          {form.season} · {t(form.soil)} soil
                         </p>
                         <div className="crop-properties">
                           <span>
@@ -384,7 +385,7 @@ export default function Advice() {
                     Consult a qualified agronomist for nutrient quantities and
                     timing.{" "}
                     {form.lab
-                      ? "Your lab information is saved as context; the demo does not interpret laboratory results."
+                      ? "Your lab information is saved as context; the planner does not interpret laboratory results."
                       : "A laboratory test is recommended before prescribing fertilizer."}
                   </Notice>
                 </>
@@ -427,22 +428,24 @@ export default function Advice() {
                     </div>
                   </Card>
                   <Notice tone="warning">
-                    Rainfall can change this plan. Simulated weather is not
-                    suitable for real irrigation scheduling. Check a live
-                    forecast and field moisture.
+                    Rainfall can change this plan. Live weather is unavailable.
+                    Check a live forecast and field moisture.
                   </Notice>
                 </>
               )}
               <Card>
                 <div className="button-row">
                   <Button
-                    onClick={() => {
-                      saveRecommendation(
-                        user!.id,
-                        type,
-                        `${type} · ${cropPage ? form.season : form.crop}`,
-                        content,
-                      );
+                    onClick={async () => {
+                      if (
+                        !(await saveRecommendation(
+                          user!.id,
+                          type,
+                          `${type} · ${cropPage ? form.season : form.crop}`,
+                          content,
+                        ))
+                      )
+                        return;
                       toast("Recommendation saved to your reports.");
                     }}
                   >

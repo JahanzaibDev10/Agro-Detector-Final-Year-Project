@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MapPin, Save, CheckCircle2, ArrowRight } from "lucide-react";
 import { useApp } from "../../contexts/AppContext";
-import { db, profileService } from "../../services/mock";
+import { db, profileService } from "../../services/data";
 import {
   PageTitle,
   Card,
@@ -19,7 +19,15 @@ export default function Profile() {
   const { user, toast } = useApp();
   const onboarding = useLocation().pathname.includes("onboarding");
   const navigate = useNavigate();
-  const [farm, setFarm] = useState(db.farm(user!.id));
+  const [farm, setFarm] = useState(() => {
+    const profile = db.farm(user!.id);
+    return {
+      ...profile,
+      crop: profile.crop || crops[0],
+      language:
+        onboarding && i18n.language === "ur" ? "Urdu" : profile.language,
+    };
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const update = (key: keyof typeof farm, value: string) =>
@@ -171,8 +179,7 @@ export default function Profile() {
             <Badge>{farm.district}, Punjab</Badge>
           </Card>
           <Notice>
-            Your farm information is saved locally for this demonstration. GPS
-            is optional.
+            Your farm profile is linked to your account. GPS is optional.
           </Notice>
         </div>
       </div>

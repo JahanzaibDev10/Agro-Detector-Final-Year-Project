@@ -1,3 +1,5 @@
+import { MOCK_MODE, request } from "../../services/api";
+import { commit, updateAccount, json, refresh } from "../../services/workspace";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -28,7 +30,7 @@ import {
   Empty,
 } from "../../components/ui";
 import { TrendChart } from "../../components/Charts";
-import { weatherService, db } from "../../services/mock";
+import { weatherService, db } from "../../services/data";
 import { read, write } from "../../services/storage";
 import { useApp } from "../../contexts/AppContext";
 export function Weather() {
@@ -43,10 +45,37 @@ export function Weather() {
         throw new Error("Request timed out. Retry or use the cached forecast.");
       return weatherService.get(location);
     },
-    enabled: online && simulate !== "Offline preview",
+    enabled: MOCK_MODE && online && simulate !== "Offline preview",
     retry: 1,
     staleTime: 300000,
   });
+  if (!MOCK_MODE)
+    return (
+      <>
+        <PageTitle
+          title="Weather"
+          eyebrow="FIELD CONDITIONS"
+          description="OpenWeatherMap · Not Connected"
+        />
+        <Card>
+          <Select
+            label="Location"
+            value={location}
+            onChange={setLocation}
+            options={[
+              ...new Set([
+                db.farm(user!.id).district,
+                "Bahawalpur",
+                "Multan",
+                "Lahore",
+              ]),
+            ]}
+          />
+          <p>No live conditions or forecast are available for {location}.</p>
+          <Go to="/farmer/alerts">Alerts</Go>
+        </Card>
+      </>
+    );
   const cached = read<Awaited<ReturnType<typeof weatherService.get>> | null>(
     `weather:${location}`,
     null,
@@ -245,7 +274,7 @@ export function Alerts({ notifications = false }: { notifications?: boolean }) {
         (status === "Muted" && a.muted)),
   );
   const update = (id: string, change: object) =>
-    write(
+    commit(
       `alerts:${user!.id}`,
       all.map((a) => (a.id === id ? { ...a, ...change } : a)),
     );
@@ -262,8 +291,8 @@ export function Alerts({ notifications = false }: { notifications?: boolean }) {
         }
       />
       <Notice>
-        All alerts are simulated examples, not live warnings. Check local
-        forecasts and official advisories.
+        Account notifications do not replace official weather warnings. Check
+        local forecasts and official advisories.
       </Notice>
       <div className="filter-bar">
         <Select
@@ -280,11 +309,16 @@ export function Alerts({ notifications = false }: { notifications?: boolean }) {
         />
         <Button
           variant="outline"
-          onClick={() => {
-            write(
-              `alerts:${user!.id}`,
-              all.map((a) => ({ ...a, read: true })),
-            );
+          onClick={async () => {
+            {
+              if (
+                !(await commit(
+                  `alerts:${user!.id}`,
+                  all.map((a) => ({ ...a, read: true })),
+                ))
+              )
+                return;
+            }
             toast("All alerts marked as read.");
           }}
         >
@@ -311,9 +345,7 @@ export function Alerts({ notifications = false }: { notifications?: boolean }) {
                 {a.muted && <Badge tone="neutral">Muted</Badge>}
               </div>
               <p>{t(a.action)}</p>
-              <small>
-                {new Date(a.date).toLocaleString()} · Simulated advisory
-              </small>
+              <small>{new Date(a.date).toLocaleString()}</small>
               <div className="button-row">
                 <Button
                   variant="ghost"

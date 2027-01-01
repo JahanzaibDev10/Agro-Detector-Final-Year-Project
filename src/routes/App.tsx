@@ -1,3 +1,4 @@
+import { Operations } from "../pages/admin/Operations";
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Link } from "react-router-dom";
 import { PublicLayout, PortalLayout, Protected } from "../layouts/Layouts";
@@ -103,6 +104,8 @@ export default function App() {
           <Route path="admin" element={<PortalLayout admin />}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<AdminDashboard />} />
+            <Route path="contact-messages" element={<Operations />} />
+            <Route path="detections" element={<Operations />} />
             {["users", "users/:id"].map((p) => (
               <Route key={p} path={p} element={<Users />} />
             ))}

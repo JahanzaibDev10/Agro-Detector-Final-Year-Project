@@ -1,4 +1,6 @@
-﻿import { useState } from "react";
+import { MOCK_MODE, request } from "../../services/api";
+import { json } from "../../services/workspace";
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useForm, type Resolver } from "react-hook-form";
@@ -23,7 +25,7 @@ import {
 } from "../../components/ui";
 import { photos } from "../../data/seed";
 import { useApp } from "../../contexts/AppContext";
-import { authService } from "../../services/mock";
+import { authService } from "../../services/data";
 import { delay, write, read } from "../../services/storage";
 export const passwordSchema = z
   .string()
@@ -95,7 +97,9 @@ export default function AuthPage() {
         ? z.object({ email: z.string().email("Please enter a valid email.") })
         : verify
           ? z.object({
-              code: z.string().length(6, "Enter the six-digit demo code."),
+              code: MOCK_MODE
+                ? z.string().length(6, "Enter the six-digit demo code.")
+                : z.string().optional(),
             })
           : loginSchema;
   const {
@@ -126,12 +130,35 @@ export default function AuthPage() {
           },
           values.password,
         );
-        login(user);
+        await login(user);
         i18n.changeLanguage(values.language === "Urdu" ? "ur" : "en");
         toast(
-          "Demo account created. Password is held in memory until refresh only.",
+          MOCK_MODE
+            ? "Demo account created. Password is held in memory until refresh only."
+            : "Account created.",
         );
         navigate("/farmer/onboarding");
+      } else if (!MOCK_MODE && (forgot || reset || verify)) {
+        const token = new URLSearchParams(location.hash.slice(1)).get("token");
+        if (!forgot && !token)
+          throw new Error("Open the link sent to your email.");
+        await request(
+          forgot
+            ? "/auth/forgot-password"
+            : reset
+              ? "/auth/reset-password"
+              : "/auth/verify",
+          json(
+            "POST",
+            forgot
+              ? { email: values.email }
+              : reset
+                ? { token, password: values.password }
+                : { token },
+          ),
+        );
+        window.history.replaceState(null, "", pathname);
+        setDone(true);
       } else if (forgot) {
         await delay();
         write("recovery", {
@@ -159,8 +186,9 @@ export default function AuthPage() {
           values.email,
           values.password,
           admin,
+          values.remember,
         );
-        login(user, values.remember);
+        await login(user, values.remember);
         navigate(
           state?.from?.startsWith(`/${user.role}/`)
             ? state.from
@@ -228,11 +256,17 @@ export default function AuthPage() {
             {register
               ? "Create your farmer account. Let’s grow something better."
               : forgot
-                ? "Enter your email to begin the mock recovery flow."
+                ? MOCK_MODE
+                  ? "Enter your email to begin the mock recovery flow."
+                  : "Enter your email to request a password reset link."
                 : reset
-                  ? "Passwords are held in memory until refresh and are never saved in browser storage."
+                  ? MOCK_MODE
+                    ? "Passwords are held in memory until refresh and are never saved in browser storage."
+                    : "Choose a new password for your account."
                   : verify
-                    ? "Use demo code 123456 to verify this demonstration."
+                    ? MOCK_MODE
+                      ? "Use demo code 123456 to verify this demonstration."
+                      : "Confirm your email using the link you received."
                     : admin
                       ? "Sign in to manage the Agro-Detector research platform."
                       : "Sign in to see how your farm is doing today."}
@@ -242,23 +276,35 @@ export default function AuthPage() {
               <Check size={36} />
               <h2>
                 {forgot
-                  ? "Demo recovery link is ready."
+                  ? MOCK_MODE
+                    ? "Demo recovery link is ready."
+                    : "Check your email."
                   : reset
-                    ? "Demo reset completed."
-                    : "Demo account verified."}
+                    ? MOCK_MODE
+                      ? "Demo reset completed."
+                      : "Password reset complete."
+                    : MOCK_MODE
+                      ? "Demo account verified."
+                      : "Email verified."}
               </h2>
               <p>
                 {forgot
-                  ? "No email was sent. Continue using the local demonstration link."
+                  ? MOCK_MODE
+                    ? "No email was sent. Continue using the local demonstration link."
+                    : "If the address is registered, a link will arrive shortly."
                   : reset
-                    ? "Your password works until refresh in this demonstration. After refresh, use Farmer123! (farmer) or Admin123! (admin)."
+                    ? MOCK_MODE
+                      ? "Your password works until refresh in this demonstration. After refresh, use Farmer123! (farmer) or Admin123! (admin)."
+                      : "Sign in with your new password."
                     : "You can continue to your workspace."}
               </p>
               <Link
                 className="btn btn-primary"
-                to={forgot ? "/reset-password" : "/login"}
+                to={forgot && MOCK_MODE ? "/reset-password" : "/login"}
               >
-                {forgot ? "Open demo reset link" : "Continue to login"}
+                {forgot && MOCK_MODE
+                  ? "Open demo reset link"
+                  : "Continue to login"}
                 <ArrowRight size={17} />
               </Link>
             </div>
@@ -289,7 +335,9 @@ export default function AuthPage() {
                       : "Email or mobile number"
                   }
                   placeholder={
-                    admin ? "admin@agrodetector.demo" : "you@example.com"
+                    MOCK_MODE && admin
+                      ? "admin@agrodetector.demo"
+                      : "you@example.com"
                   }
                   autoComplete="username"
                   {...field("email")}
@@ -357,7 +405,7 @@ export default function AuthPage() {
                   )}
                 </>
               )}
-              {verify && (
+              {verify && MOCK_MODE && (
                 <Field
                   label="Verification code"
                   inputMode="numeric"
@@ -383,7 +431,9 @@ export default function AuthPage() {
                       register
                         ? "Create farmer account"
                         : forgot
-                          ? "Create demo recovery link"
+                          ? MOCK_MODE
+                            ? "Create demo recovery link"
+                            : "Send reset link"
                           : reset
                             ? "Reset password"
                             : verify
@@ -396,36 +446,40 @@ export default function AuthPage() {
           )}
           {!done && !register && !forgot && !reset && !verify && (
             <>
-              <div className="auth-divider">
-                <span>TRY THE DEMONSTRATION</span>
-              </div>
-              <button
-                className="demo-credentials"
-                onClick={() => {
-                  setValue(
-                    "email",
-                    admin
-                      ? "admin@agrodetector.demo"
-                      : "farmer@agrodetector.demo",
-                  );
-                  setValue("password", admin ? "Admin123!" : "Farmer123!");
-                }}
-              >
-                <span>
-                  <strong>
-                    {admin ? "Administrator" : "Farmer"} demo account
-                  </strong>
-                  <small>
-                    {admin
-                      ? "admin@agrodetector.demo"
-                      : "farmer@agrodetector.demo"}
-                  </small>
-                </span>
-                <span>
-                  <code>{admin ? "Admin123!" : "Farmer123!"}</code>
-                  <small>Click to fill ↗</small>
-                </span>
-              </button>
+              {MOCK_MODE && (
+                <>
+                  <div className="auth-divider">
+                    <span>TRY THE DEMONSTRATION</span>
+                  </div>
+                  <button
+                    className="demo-credentials"
+                    onClick={() => {
+                      setValue(
+                        "email",
+                        admin
+                          ? "admin@agrodetector.demo"
+                          : "farmer@agrodetector.demo",
+                      );
+                      setValue("password", admin ? "Admin123!" : "Farmer123!");
+                    }}
+                  >
+                    <span>
+                      <strong>
+                        {admin ? "Administrator" : "Farmer"} demo account
+                      </strong>
+                      <small>
+                        {admin
+                          ? "admin@agrodetector.demo"
+                          : "farmer@agrodetector.demo"}
+                      </small>
+                    </span>
+                    <span>
+                      <code>{admin ? "Admin123!" : "Farmer123!"}</code>
+                      <small>Click to fill ↗</small>
+                    </span>
+                  </button>
+                </>
+              )}
               <p className="auth-bottom">
                 {admin ? "Farmer account?" : "New to Agro-Detector?"}{" "}
                 <Link to={admin ? "/login" : "/register"}>
@@ -440,7 +494,9 @@ export default function AuthPage() {
             </p>
           )}
           <p className="auth-disclaimer">
-            Academic demonstration · No live backend connected
+            {MOCK_MODE
+              ? "Academic demonstration · No live backend connected"
+              : "Agro-Detector · University of Central Punjab"}
           </p>
         </div>
         <div className="auth-panel-footer">

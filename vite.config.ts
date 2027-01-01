@@ -3,6 +3,20 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 export default defineConfig({
+  cacheDir: process.env.AGRO_BROWSER_TEST
+    ? "node_modules/.vite-integration"
+    : process.env.VITE_API_MODE === "mock"
+      ? "node_modules/.vite-fixtures"
+      : "node_modules/.vite",
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: "urdu", test: /[\\/]src[\\/]locales[\\/]ur[\\/]/ }],
+        },
+      },
+    },
+  },
   plugins: [
     react({ jsxImportSource: "@agro/i18n" }),
     {
@@ -55,5 +69,17 @@ export default defineConfig({
     setupFiles: "./src/tests/setup.ts",
     exclude: ["e2e/**", "node_modules/**"],
   },
-  server: { host: "0.0.0.0" },
+  server: {
+    host: "localhost",
+    watch: { ignored: ["**/backend/**", "**/test-results/**"] },
+    fs: {
+      deny: [
+        "**/.env",
+        "**/.env.*",
+        "**/*.{crt,pem,key}",
+        "**/.git/**",
+        "**/backend/**",
+      ],
+    },
+  },
 });

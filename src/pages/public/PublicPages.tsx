@@ -1,3 +1,5 @@
+import { DiseaseGuide } from "../../components/Guidance";
+import { MOCK_MODE } from "../../services/api";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -34,7 +36,7 @@ export const features = [
   {
     icon: Leaf,
     title: "Disease Detection",
-    text: "Spot the signs early. Explore cotton leaf health with image-based, simulated disease screening.",
+    text: "Spot the signs early. Explore cotton leaf health with a cotton leaf image record for later assessment.",
     to: "/farmer/disease-detection",
   },
   {
@@ -52,7 +54,7 @@ export const features = [
   {
     icon: CloudSun,
     title: "Weather",
-    text: "Plan with the sky in mind. View local forecasts and weather-related farming insights.",
+    text: "Plan with the sky in mind. Check whether local weather data is available.",
     to: "/farmer/weather",
   },
   {
@@ -81,7 +83,7 @@ const faqs = [
   ],
   [
     "Are the AI results and weather live?",
-    "No. All predictions, forecasts, statistics and assistant responses are explicitly simulated. The service layer is ready for future FastAPI, locally trained TensorFlow models, OpenWeatherMap and Dialogflow integration.",
+    "No. Images can be saved for review. CNN inference, weather forecasts and automated chat are not connected.",
   ],
   [
     "Can a soil image measure pH or nutrients?",
@@ -93,11 +95,11 @@ const faqs = [
   ],
   [
     "Will my photographs be used for training?",
-    "Training consent is optional and controlled in privacy settings. This frontend stores compressed demonstration images in your browser; no images are uploaded to an external training service.",
+    "Your uploaded images are stored with your account. You can manage optional training consent in settings. No training service is connected.",
   ],
   [
     "Does it work without an internet connection?",
-    "Previously saved results remain available in browser storage. Up to five analyses can be queued, then retried after reconnecting. A first visit requires an internet connection.",
+    "Up to five uploads can wait in this open tab. Retry in History when reconnected. Reloading clears the temporary queue.",
   ],
 ];
 export function FAQ() {
@@ -133,7 +135,7 @@ export function HowSteps() {
           n: "02",
           icon: ScanLine,
           title: "Discover the insights",
-          text: "Explore a clearly labelled simulated classification and practical guidance.",
+          text: "Save your upload for future assessment and review field guidance.",
         },
         {
           n: "03",
@@ -302,8 +304,8 @@ export function Landing() {
           </p>
           <p>
             Our local dataset initiative connects thoughtful collection, expert
-            review and responsible AI research. The current platform uses
-            clearly labelled demonstration data.
+            review and responsible AI research. Uploads include source labels
+            for research review.
           </p>
           <Go to="/about" outline>
             Meet the project <ArrowUpRight size={16} />
@@ -345,7 +347,7 @@ export function Landing() {
           <p>A smarter workspace for the way you farm.</p>
         </div>
         <Go to="/register">
-          Create your free demo account <ArrowUpRight size={19} />
+          Create your free account <ArrowUpRight size={19} />
         </Go>
         <Sprout className="cta-plant" />
       </section>
@@ -411,6 +413,7 @@ export function PublicPage() {
           ))}
         </div>
       )}
+      {key === "features" && !MOCK_MODE && <DiseaseGuide />}
       {key === "how-it-works" && (
         <>
           <HowSteps />
@@ -421,7 +424,7 @@ export function PublicPage() {
             <h2>Responsible by design</h2>
             <p>
               Upload a JPG, PNG or WebP image under 10 MB. Images are compressed
-              locally. Results are simulated, saved only in your browser and
+              locally before storage in your account. Field records are
               available for PDF export. A field image cannot measure soil pH or
               NPK, and a leaf image is not a confirmed diagnosis.
             </p>
@@ -506,9 +509,7 @@ export function PublicPage() {
               <br />
               through conversation.
             </h2>
-            <p>
-              Send your contact details and message to our project team.
-            </p>
+            <p>Send your contact details and message to our project team.</p>
             <p>
               <MapPin size={18} /> University of Central Punjab
               <br />
@@ -530,7 +531,7 @@ export function PublicPage() {
               ],
               [
                 "Your first analysis",
-                "Capture a clear image in natural light. Upload it and explore a simulated result.",
+                "Capture a clear image in natural light. Save the image for review.",
                 "/how-it-works",
               ],
               [
@@ -556,30 +557,30 @@ export function PublicPage() {
           {(key === "privacy-policy"
             ? [
                 [
-                  "What this demonstration stores",
-                  "Non-sensitive account identifiers, farm details, compressed analysis images, preferences and mock records are stored locally in your browser. Passwords and bearer tokens are never persisted in browser storage.",
+                  "What we store",
+                  "The database stores account details, farm profiles, image references, preferences, messages and activity. Uploaded images are held in private server storage. Passwords are hashed. The browser keeps an HttpOnly session cookie and display preferences.",
                 ],
                 [
                   "Your choices",
-                  "You can remove individual analyses, clear conversations, change training consent, or delete your demonstration account in Settings. Location sharing is optional and requires browser permission.",
+                  "You can remove individual analyses, clear conversations, change training consent, or deactivate your account in Settings. Location sharing is optional and requires browser permission.",
                 ],
                 [
                   "Research and images",
-                  "This frontend does not send images to an AI training system. Optional training consent is recorded locally for a future backend. Placeholder images are not locally collected research data.",
+                  "This frontend does not send images to an AI training system. Training consent is recorded with your account. Placeholder images are not locally collected research data.",
                 ],
                 [
                   "External resources",
-                  "Photography is bundled locally, including clearly labelled synthetic demonstration artwork. Optional Google Fonts requests can be disabled by self-hosting the fonts.",
+                  "Contact submissions are stored for administrator review. The server can notify the project team by email. Photography is bundled locally, including clearly labelled synthetic demonstration artwork. Optional Google Fonts requests can be disabled by self-hosting the fonts.",
                 ],
                 [
                   "Data retention",
-                  "Local demonstration data remains until you remove it or clear browser storage. Avoid entering sensitive personal information into a shared browser.",
+                  "Archived records and deactivated accounts remain in the database. Please contact the team about removal. Clearing browser storage does not delete server records.",
                 ],
               ]
             : [
                 [
                   "Academic demonstration",
-                  "Agro-Detector is a university Final Year Project. All AI predictions, weather, service statuses and performance metrics are simulated until a real backend is connected.",
+                  "Agro-Detector is a university Final Year Project. The database and backend are checked live. CNN inference, weather and chatbot services are not connected.",
                 ],
                 [
                   "Agricultural guidance",
@@ -591,7 +592,7 @@ export function PublicPage() {
                 ],
                 [
                   "Availability",
-                  "The prototype has no uptime guarantee. Local storage may be cleared by your browser. Download important demonstration reports.",
+                  "The prototype has no uptime guarantee. Download a copy of important reports.",
                 ],
                 [
                   "Contact",

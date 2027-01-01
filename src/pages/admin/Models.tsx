@@ -1,3 +1,5 @@
+import { MOCK_MODE, request } from "../../services/api";
+import { commit, updateAccount, json, refresh } from "../../services/workspace";
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
@@ -20,7 +22,7 @@ import {
   Empty,
 } from "../../components/ui";
 import { ModelChart } from "../../components/Charts";
-import { db, audit } from "../../services/mock";
+import { db, audit } from "../../services/data";
 import { write } from "../../services/storage";
 import { useApp } from "../../contexts/AppContext";
 export default function Models() {
@@ -55,11 +57,15 @@ export default function Models() {
           </Button>
         }
       />
-      <Notice tone="warning">
-        All metrics below are illustrative values, not measured model
-        performance. Training, evaluation and promotion are simulated. No
-        inference model is connected.
-      </Notice>
+      {!MOCK_MODE ? (
+        <Notice>Registry metadata only. TensorFlow CNN · Not Connected.</Notice>
+      ) : (
+        <Notice tone="warning">
+          All metrics below are illustrative values, not measured model
+          performance. Training, evaluation and promotion are simulated. No
+          inference model is connected.
+        </Notice>
+      )}
       <div className="three-grid">
         <Card>
           <Badge>PROJECT TARGET</Badge>
@@ -112,7 +118,7 @@ export default function Models() {
               <p>
                 {m.version} · Dataset: {m.dataset}
               </p>
-              <p>Illustrative training date: {m.date}</p>
+              <p>Registry date · {m.date}</p>
               <div className="model-metrics">
                 {[
                   ["Accuracy", `${m.accuracy}%`],
@@ -122,7 +128,7 @@ export default function Models() {
                 ].map(([label, value]) => (
                   <div key={label}>
                     <strong>{value}</strong>
-                    <small>{label} · demo</small>
+                    <small>{label}</small>
                   </div>
                 ))}
               </div>
@@ -136,7 +142,7 @@ export default function Models() {
                   onClick={() => setAction({ id: m.id, status: "Active" })}
                 >
                   <Check size={16} />
-                  Simulate promotion
+                  {MOCK_MODE ? "Simulate promotion" : "Mark active in registry"}
                 </Button>
                 <Button
                   variant="ghost"
@@ -151,7 +157,13 @@ export default function Models() {
           ))}
         </div>
       )}
-      {(model || compare) && (
+      {!MOCK_MODE && !rows.length && <Card>No registered models.</Card>}
+      {!MOCK_MODE && compare && all.length > 0 && (
+        <Card>
+          <ModelChart models={all} />
+        </Card>
+      )}
+      {MOCK_MODE && (model || compare) && (
         <>
           <div className="two-grid">
             <Card>
@@ -273,29 +285,34 @@ export default function Models() {
       )}
       <Confirm
         open={!!action}
-        title={`Simulate ${action?.status === "Active" ? "model promotion" : "model retirement"}?`}
-        description="Only the local mock model registry will change. No real model is deployed or trained. This action is recorded in audit logs."
+        title={`Confirm ${action?.status === "Active" ? "model promotion" : "model retirement"}?`}
+        description="Only the model registry will change. No real model is deployed or trained. This action is recorded in audit logs."
         onClose={() => setAction(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!action) return;
           const target = all.find((m) => m.id === action.id)!;
-          write(
-            "models",
-            all.map((m) =>
-              m.id === action.id
-                ? { ...m, status: action.status }
-                : action.status === "Active" &&
-                    m.name === target.name &&
-                    m.status === "Active"
-                  ? { ...m, status: "Retired" }
-                  : m,
-            ),
-          );
+          {
+            if (
+              !(await commit(
+                "models",
+                all.map((m) =>
+                  m.id === action.id
+                    ? { ...m, status: action.status }
+                    : action.status === "Active" &&
+                        m.name === target.name &&
+                        m.status === "Active"
+                      ? { ...m, status: "Retired" }
+                      : m,
+                ),
+              ))
+            )
+              return;
+          }
           audit(
             `Simulated model ${action.status === "Active" ? "promotion" : "retirement"}`,
             target.version,
           );
-          toast("Mock model registry updated.");
+          toast(MOCK_MODE ? "Mock model registry updated." : "Model registry updated.");
         }}
       />
     </>

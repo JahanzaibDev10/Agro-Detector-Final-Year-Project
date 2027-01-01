@@ -1,3 +1,8 @@
+import { useEffect } from "react";
+import { refresh } from "../../services/workspace";
+import { Health } from "../../components/Health";
+import { Totals } from "./Operations";
+import { MOCK_MODE } from "../../services/api";
 import { Link } from "react-router-dom";
 import {
   Users,
@@ -20,8 +25,16 @@ import {
   Go,
 } from "../../components/ui";
 import { TrendChart, Distribution } from "../../components/Charts";
-import { db } from "../../services/mock";
+import { db } from "../../services/data";
 export default function AdminDashboard() {
+  useEffect(() => {
+    if (!MOCK_MODE)
+      refresh().catch((e) =>
+        window.dispatchEvent(
+          new CustomEvent("agro:error", { detail: e.message }),
+        ),
+      );
+  }, []);
   const farmers = db.users().filter((u) => u.role === "farmer");
   const data = db.dataset();
   const models = db.models();
@@ -41,7 +54,7 @@ export default function AdminDashboard() {
       />
       <div className="admin-banner">
         <div>
-          <Badge>ADMINISTRATION · DEMONSTRATION</Badge>
+          <Badge>ADMINISTRATION</Badge>
           <h2>
             Good research starts
             <br />
@@ -62,12 +75,12 @@ export default function AdminDashboard() {
           </span>
         </div>
       </div>
-      <NoticeLine />
+      {MOCK_MODE ? <NoticeLine /> : <Totals />}
       <div className="stats-grid">
         <Stat
           label="Registered farmers"
           value={String(farmers.length)}
-          detail="demo"
+          detail="users"
           icon={<Users size={21} />}
           change={`${farmers.filter((u) => u.status === "Active").length} active · ${farmers.filter((u) => u.status === "Suspended").length} suspended`}
         />
@@ -75,13 +88,13 @@ export default function AdminDashboard() {
           label="Soil analyses"
           value={String(db.history().filter((r) => r.type === "soil").length)}
           icon={<ScanLine size={21} />}
-          change="Locally saved demo records"
+          change="Saved records"
         />
         <Stat
           label="Cotton leaf scans"
           value={String(db.history().filter((r) => r.type === "leaf").length)}
           icon={<Leaf size={21} />}
-          change="Locally saved demo records"
+          change="Saved records"
         />
         <Stat
           label="Dataset images"
@@ -94,7 +107,7 @@ export default function AdminDashboard() {
         <Card>
           <SectionTitle
             title="Analysis activity"
-            action={<Badge tone="neutral">ILLUSTRATIVE TREND</Badge>}
+            action={<Badge tone="neutral">LAST 7 DAYS</Badge>}
           />
           <div className="chart-summary">
             <strong>
@@ -109,9 +122,7 @@ export default function AdminDashboard() {
         <Card>
           <SectionTitle title="Soil class distribution" />
           <Distribution />
-          <p className="chart-caption">
-            Illustrative class proportions · not measured research data
-          </p>
+          <p className="chart-caption">Classified records only</p>
         </Card>
       </div>
       <div className="three-grid">
@@ -148,45 +159,26 @@ export default function AdminDashboard() {
                   <strong>{m.name}</strong>
                   <small>{m.version}</small>
                 </div>
-                <Badge>Demo</Badge>
+                <Badge>Registry</Badge>
               </div>
             ))}
-          <p className="muted">Promotion and evaluation are simulated.</p>
+          <p className="muted">Inference service · Not Connected</p>
         </Card>
         <Card>
           <SectionTitle title="System overview" to="/admin/system-health" />
-          {[
-            "Frontend",
-            "Mock database",
-            "Inference adapter",
-            "Weather adapter",
-          ].map((s, i) => (
-            <div className="detail-row" key={s}>
-              <span>{s}</span>
-              <Badge tone={i < 2 ? "green" : "amber"}>
-                {i < 2 ? "Demo ready" : "Not connected"}
-              </Badge>
-            </div>
-          ))}
+          <Health compact />
         </Card>
       </div>
       <div className="two-grid">
         <Card>
           <SectionTitle title="Disease class distribution" />
-          <Distribution
-            data={[
-              { name: "Healthy", value: 40 },
-              { name: "Leaf Curl", value: 30 },
-              { name: "Blight", value: 20 },
-              { name: "Leaf Spot", value: 10 },
-            ]}
-          />
-          <p className="chart-caption">Illustrative class proportions</p>
+          <Distribution kind="leaf" />
+          <p className="chart-caption">Classified records only</p>
         </Card>
         <Card>
           <SectionTitle title="User growth" />
           <TrendChart bar />
-          <p className="chart-caption">Illustrative registrations by day</p>
+          <p className="chart-caption">Registrations by day</p>
         </Card>
       </div>
       <div className="two-grid">

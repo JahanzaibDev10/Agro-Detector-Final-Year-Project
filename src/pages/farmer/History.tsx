@@ -1,3 +1,5 @@
+import { MOCK_MODE, request } from "../../services/api";
+import { commit, updateAccount, json, refresh } from "../../services/workspace";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,15 +26,17 @@ import {
   Skeleton,
 } from "../../components/ui";
 import { useApp } from "../../contexts/AppContext";
-import { analysisService, db } from "../../services/mock";
+import { analysisService, db } from "../../services/data";
 import { write } from "../../services/storage";
 import { downloadReport } from "../../utils/files";
 export function filterHistory<
-  T extends { prediction: string; type: string; date: string },
+  T extends { prediction: string | null; type: string; date: string },
 >(items: T[], search: string, type: string, from: string, to: string) {
   return items.filter(
     (r) =>
-      r.prediction.toLowerCase().includes(search.toLowerCase()) &&
+      (r.prediction || "Awaiting inference")
+        .toLowerCase()
+        .includes(search.toLowerCase()) &&
       (type === "All" || r.type === type) &&
       (!from || r.date.slice(0, 10) >= from) &&
       (!to || r.date.slice(0, 10) <= to),
@@ -63,13 +67,18 @@ export default function History() {
     try {
       for (const q of queued) {
         await analysisService.analyze(user!.id, q.type, q.image);
-        write(
-          "queue",
-          db.queue().filter((a) => a.id !== q.id),
-        );
+        {
+          if (
+            !(await commit(
+              "queue",
+              db.queue().filter((a) => a.id !== q.id),
+            ))
+          )
+            return;
+        }
       }
-      client.invalidateQueries({ queryKey: ["history"] });
-      toast("Queued analyses completed.");
+      await client.invalidateQueries({ queryKey: ["history"] });
+      toast(MOCK_MODE ? "Queued analyses completed." : "Queued uploads saved.");
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -105,11 +114,16 @@ export default function History() {
           </Button>
           <Button
             variant="ghost"
-            onClick={() => {
-              write(
-                "queue",
-                db.queue().filter((q) => q.owner !== user!.id),
-              );
+            onClick={async () => {
+              {
+                if (
+                  !(await commit(
+                    "queue",
+                    db.queue().filter((q) => q.owner !== user!.id),
+                  ))
+                )
+                  return;
+              }
               toast("Pending queue cleared.");
             }}
           >
@@ -193,14 +207,19 @@ export default function History() {
                         </div>
                       </td>
                       <td>
-                        <Badge>{r.prediction}</Badge>
+                        <Badge>{r.prediction || "Awaiting inference"}</Badge>
                       </td>
                       <td>
-                        {r.model.startsWith("Manual")
-                          ? "Manual"
-                          : `${r.confidence}%`}
+                        {!r.model
+                          ? "—"
+                          : r.model.startsWith("Manual")
+                            ? "Manual"
+                            : `${r.confidence}%`}
                       </td>
-                      <td className="muted">{r.model}</td>
+                      <td className="muted">
+                        {r.model ||
+                          (r.status === "Manual" ? "Manual" : "Not Connected")}
+                      </td>
                       <td>{new Date(r.date).toLocaleDateString()}</td>
                       <td>
                         <div className="table-actions">
@@ -216,13 +235,15 @@ export default function History() {
                             aria-label="Download report"
                             onClick={() =>
                               downloadReport(`${r.type} analysis`, [
-                                `Prediction: ${r.prediction}`,
-                                r.model.startsWith("Manual")
-                                  ? "Manual selection — no AI confidence score"
-                                  : `Confidence: ${r.confidence}% (simulated)`,
+                                `Result: ${r.prediction || "Awaiting inference"}`,
+                                !r.model
+                                  ? "—"
+                                  : r.model.startsWith("Manual")
+                                    ? "Manual selection — no AI confidence score"
+                                    : `Confidence: ${r.confidence}%`,
                                 `Date: ${r.date}`,
                                 `Location: ${r.location}`,
-                                `Model: ${r.model}`,
+                                `Model: ${r.model || (r.status === "Manual" ? "Manual" : "Not Connected")}`,
                               ])
                             }
                           >
@@ -261,7 +282,7 @@ export default function History() {
                 </span>
                 <div>
                   <h3>{r.title}</h3>
-                  <p>{new Date(r.date).toLocaleString()} · Advisory demo</p>
+                  <p>{new Date(r.date).toLocaleString()} · Advisory</p>
                   <details>
                     <summary>View guidance</summary>
                     <p>{r.content}</p>
@@ -296,18 +317,26 @@ export default function History() {
       <Confirm
         open={!!deleting}
         title="Delete this record?"
-        description="This removes the selected record from your local demonstration history. Download a report first if you need a copy."
+        description="This removes the selected record from your history. Download a report first if you need a copy."
         onClose={() => setDeleting("")}
-        onConfirm={() => {
-          if (deleting.startsWith("rec:"))
-            write(
-              "recommendations",
-              db.recommendations().filter((r) => r.id !== deleting.slice(4)),
-            );
-          else
-            analysisService
-              .remove(user!.id, deleting)
-              .then(() => client.invalidateQueries({ queryKey: ["history"] }));
+        onConfirm={async () => {
+          if (deleting.startsWith("rec:")) {
+            if (
+              !(await commit(
+                "recommendations",
+                db.recommendations().filter((r) => r.id !== deleting.slice(4)),
+              ))
+            )
+              return;
+          } else {
+            try {
+              await analysisService.remove(user!.id, deleting);
+              await client.invalidateQueries({ queryKey: ["history"] });
+            } catch (e) {
+              toast((e as Error).message);
+              return;
+            }
+          }
           toast("Record deleted.");
         }}
       />

@@ -1,3 +1,4 @@
+import { MOCK_MODE } from "../services/api";
 import { useState, useEffect } from "react";
 import {
   Link,
@@ -42,7 +43,7 @@ import {
 } from "lucide-react";
 import { Logo, Language, Theme, Badge, Button, Go } from "../components/ui";
 import { useApp } from "../contexts/AppContext";
-import { db } from "../services/mock";
+import { db } from "../services/data";
 export const farmerNav = [
   ["Overview", "dashboard", LayoutDashboard],
   ["Soil Analysis", "soil-analysis", ScanLine],
@@ -67,6 +68,8 @@ export const adminNav = [
   ["Reports", "reports", FileText],
   ["Analytics", "analytics", ChartNoAxesCombined],
   ["Audit Logs", "audit-logs", ScrollText],
+  ["Contact messages", "contact-messages", MessageSquare],
+  ["Detections", "detections", ScanLine],
   ["System Health", "system-health", Activity],
 ] as const;
 export function Protected({ admin = false }: { admin?: boolean }) {
@@ -172,7 +175,9 @@ export function PortalLayout({ admin = false }: { admin?: boolean }) {
             >
               <Icon size={19} />
               <span>{t(label)}</span>
-              {path === "alerts" && <b>3</b>}
+              {path === "alerts" && (
+                <b>{db.alerts(user!.id).filter((a) => !a.read).length}</b>
+              )}
               {i === 4 && <i />}
             </NavLink>
           ))}
@@ -212,8 +217,7 @@ export function PortalLayout({ admin = false }: { admin?: boolean }) {
             <span>{t("Logout")}</span>
           </button>
           <div className="sidebar-version">
-            <span className="status-dot" /> FYP DEMONSTRATION{" "}
-            <small>v1.0</small>
+            <span className="status-dot" /> AGRO-DETECTOR <small>v1.0</small>
           </div>
         </div>
       </aside>
@@ -295,7 +299,8 @@ export function PortalLayout({ admin = false }: { admin?: boolean }) {
         <footer className="portal-footer">
           <span>© 2026 Agro-Detector · University of Central Punjab</span>
           <span>
-            <span className="status-dot" /> All services simulated · F26CS070
+            <span className="status-dot" />{" "}
+            {MOCK_MODE ? "All services simulated" : "Agro-Detector"} · F26CS070
           </span>
         </footer>
       </div>

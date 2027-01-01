@@ -1,3 +1,5 @@
+> Historical prototype record. See [current integration and results](docs/IMPLEMENTATION.md) for the FastAPI and Atlas implementation.
+
 # Agro-Detector implementation and verification checklist
 
 This is a living checklist against all 34 sections of the supplied master prompt. **Implemented is not the same as independently verified.** Unchecked items remain explicit follow-up work; this document does not claim production readiness.

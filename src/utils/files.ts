@@ -1,3 +1,4 @@
+import { MOCK_MODE } from "../services/api";
 import { jsPDF } from "jspdf";
 import { zipSync, strToU8 } from "fflate";
 import type { DatasetImage } from "../types";
@@ -29,7 +30,7 @@ export async function exportDataset(images: DatasetImage[]) {
     "Agro-Detector dataset export.\nReview metadata source labels before use.\nDemonstration placeholders are NOT genuinely collected Bahawalpur field samples.\nNo training or evaluation is performed by this export.",
   );
   for (const image of images) {
-    const r = await fetch(image.image);
+    const r = await fetch(image.image, { credentials: "include" });
     if (!r.ok)
       throw new Error(
         `Could not include image ${image.id}. Retry the export when online.`,
@@ -63,9 +64,11 @@ export async function downloadReport(title: string, lines: string[]) {
     `Generated: ${new Date().toLocaleString()}`,
     ...lines,
     "",
-    urdu
-      ? "نمائشی رپورٹ — تمام نتائج مثالی ہیں۔"
-      : "DEMONSTRATION REPORT — simulated data.",
+    !MOCK_MODE
+      ? "Agro-Detector | F26CS070"
+      : urdu
+        ? "نمائشی رپورٹ — تمام نتائج مثالی ہیں۔"
+        : "DEMONSTRATION REPORT — simulated data.",
     urdu
       ? "یہ مشاورتی رپورٹ لیبارٹری ٹیسٹ یا بیماری کی حتمی تشخیص نہیں ہے۔"
       : "This advisory report is not a laboratory soil test or confirmed disease diagnosis.",
@@ -124,7 +127,14 @@ export function downloadCSV(name: string, rows: Record<string, unknown>[]) {
   const content = [
     keys.join(","),
     ...rows.map((r) =>
-      keys.map((k) => `"${String(r[k] ?? "").replace(/"/g, '""')}"`).join(","),
+      keys
+        .map(
+          (k) =>
+            `"${String(r[k] ?? "")
+              .replace(/^(?=\s*[=+@-])/, "'")
+              .replace(/"/g, '""')}"`,
+        )
+        .join(","),
     ),
   ].join("\r\n");
   downloadBlob(

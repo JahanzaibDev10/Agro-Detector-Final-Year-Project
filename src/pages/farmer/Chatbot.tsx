@@ -1,3 +1,5 @@
+import { MOCK_MODE, request } from "../../services/api";
+import { commit, updateAccount, json, refresh } from "../../services/workspace";
 import { useState, useRef, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -23,7 +25,7 @@ import {
   Toggle,
 } from "../../components/ui";
 import { useApp } from "../../contexts/AppContext";
-import { db, dialogflowService } from "../../services/mock";
+import { db, dialogflowService } from "../../services/data";
 import { write, uid } from "../../services/storage";
 import type { Conversation } from "../../types";
 const suggestions = [
@@ -52,9 +54,9 @@ export default function Chatbot() {
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [conversation?.messages.length, busy]);
-  function save(c: Conversation) {
+  async function save(c: Conversation) {
     const all = db.conversations();
-    write(
+    return commit(
       "conversations",
       all.some((v) => v.id === c.id)
         ? all.map((v) => (v.id === c.id ? c : v))
@@ -64,9 +66,7 @@ export default function Chatbot() {
   async function send(value = text) {
     if (!value.trim() || busy) return;
     if (!online) {
-      setError(
-        "You’re offline. Reconnect to continue this simulated conversation.",
-      );
+      setError("You’re offline. Reconnect to continue this conversation.");
       return;
     }
     setBusy(true);
@@ -75,9 +75,16 @@ export default function Chatbot() {
       ? { ...conversation, messages: [...conversation.messages] }
       : { id: uid(), owner: user!.id, title: value.slice(0, 36), messages: [] };
     c.messages.push({ id: uid(), role: "user", text: value });
-    save(c);
+    if (!(await save(c))) {
+      setBusy(false);
+      return;
+    }
     setActive(c.id);
     setText("");
+    if (!MOCK_MODE) {
+      setBusy(false);
+      return;
+    }
     try {
       const answer = await dialogflowService.send(
         value,
@@ -100,12 +107,12 @@ export default function Chatbot() {
       <PageTitle
         eyebrow="A HELPING HAND FOR YOUR FIELD"
         title="Agro Assistant"
-        description="Ask a question. Explore a little agricultural knowledge."
-        action={
-          <Badge tone="neutral">
-            MOCK RESPONSES · DIALOGFLOW NOT CONNECTED
-          </Badge>
+        description={
+          MOCK_MODE
+            ? "Ask a question. Explore a little agricultural knowledge."
+            : "Dialogflow is not connected. Questions are saved to your private history without an automated reply."
         }
+        action={<Badge tone="neutral">DIALOGFLOW NOT CONNECTED</Badge>}
       />
       <div className="chat-layout">
         <Card className="chat-history">
@@ -145,8 +152,11 @@ export default function Chatbot() {
             <div>
               <strong>Agro Assistant</strong>
               <small>
-                <span className="status-dot" /> Demonstration guidance ·{" "}
-                {i18n.language === "ur" ? "اردو" : "English"}
+                <span className="status-dot" />{" "}
+                {MOCK_MODE
+                  ? "Demonstration guidance"
+                  : "Dialogflow · Not Connected"}{" "}
+                · {i18n.language === "ur" ? "اردو" : "English"}
               </small>
             </div>
             <Button
@@ -161,8 +171,8 @@ export default function Chatbot() {
           {context && (
             <div className="chat-context">
               <Toggle
-                label={`Include analysis context: ${context.prediction}`}
-                description="Only shared with the simulated assistant after your consent."
+                label={`Include analysis context: ${context.prediction || "Awaiting inference"}`}
+                description="Context sharing requires your consent and a connected assistant."
                 checked={consent}
                 onChange={setConsent}
               />
@@ -248,7 +258,10 @@ export default function Chatbot() {
               <div className="typing">
                 <span />
                 <span />
-                <span /> Agro Assistant is preparing a demo response…
+                <span />{" "}
+                {MOCK_MODE
+                  ? "Agro Assistant is preparing a demo response…"
+                  : "Saving your question…"}
               </div>
             )}
             <div ref={end} />
@@ -284,21 +297,25 @@ export default function Chatbot() {
             </Button>
           </form>
           <small className="chat-disclaimer">
-            Simulated guidance can be incomplete. Confirm important decisions
-            with an agricultural expert.
+            Confirm important decisions with an agricultural expert.
           </small>
         </Card>
       </div>
       <Confirm
         open={clear}
         title="Clear this conversation?"
-        description="This conversation will be removed from local history."
+        description="This conversation will be archived from your history."
         onClose={() => setClear(false)}
-        onConfirm={() => {
-          write(
-            "conversations",
-            db.conversations().filter((c) => c.id !== active),
-          );
+        onConfirm={async () => {
+          {
+            if (
+              !(await commit(
+                "conversations",
+                db.conversations().filter((c) => c.id !== active),
+              ))
+            )
+              return;
+          }
           setActive("");
         }}
       />

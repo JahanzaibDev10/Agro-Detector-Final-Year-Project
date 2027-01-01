@@ -23,9 +23,10 @@ export interface Analysis {
   id: string;
   owner: string;
   type: "soil" | "leaf";
-  prediction: string;
-  confidence: number;
-  model: string;
+  prediction: string | null;
+  confidence: number | null;
+  model: string | null;
+  status?: "Manual" | "Awaiting inference";
   date: string;
   location: string;
   image: string;
